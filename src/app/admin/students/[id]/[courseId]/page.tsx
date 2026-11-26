@@ -43,6 +43,7 @@ import CourseMessageModal from "@/components/CourseMessageModal";
 import { CourseDetails } from "@/types/admin";
 import { ITransaction } from "@/models/Transaction";
 import AdminCourseEditModal from "@/components/AdminCourseEditModal";
+import EditCompletedClassModal from "@/components/admin/EditCompletedClassModal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrencySymbol } from "@/lib/currency";
 import { motion } from "framer-motion";
@@ -107,6 +108,9 @@ export default function AdminCourseDetailPage() {
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [selectedSessionToEdit, setSelectedSessionToEdit] = useState<CompletedClass | null>(null);
+  const [isSessionEditModalOpen, setIsSessionEditModalOpen] = useState(false);
+  const [showAllSessions, setShowAllSessions] = useState(false);
 
   useEffect(() => {
     if (!courseId) return;
@@ -146,6 +150,23 @@ export default function AdminCourseDetailPage() {
 
   const handleUpdateSuccess = (updatedCourse: CourseDetails) => {
     setCourse(updatedCourse);
+  };
+
+  const handleSessionUpdateSuccess = (updatedSession: CompletedClass) => {
+    setCompletedClasses((prev) =>
+      prev.map((c) => (c._id === updatedSession._id ? updatedSession : c))
+    );
+  };
+
+  const handleSessionDeleteSuccess = (deletedSessionId: string, restoredClass?: boolean) => {
+    setCompletedClasses((prev) => prev.filter((c) => c._id !== deletedSessionId));
+    if (restoredClass && course) {
+      setCourse({
+        ...course,
+        noOfClasses: (course.noOfClasses || 0) + 1,
+        noOfclassTeacher: Math.max(0, (course.noOfclassTeacher || 1) - 1),
+      });
+    }
   };
 
   const SectionHeader = ({ title, icon, subtitle }: { title: string, icon: React.ReactNode, subtitle?: string }) => (
@@ -374,10 +395,20 @@ export default function AdminCourseDetailPage() {
 
            {/* Class Logs History */}
            <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.7 }}>
-              <SectionHeader title="Academic Logs" icon={<Activity size={24} />} subtitle="Completed session history" />
+              <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <SectionHeader title="Academic Logs" icon={<Activity size={24} />} subtitle="Completed session history" />
+                {completedClasses.length > 5 && (
+                  <Button
+                    onClick={() => setShowAllSessions(!showAllSessions)}
+                    sx={{ color: '#818cf8', fontWeight: 800, textTransform: 'none' }}
+                  >
+                    {showAllSessions ? 'Show Recent (5)' : `View All (${completedClasses.length})`}
+                  </Button>
+                )}
+              </Box>
               <Box sx={{ bgcolor: 'background.paper', borderRadius: 8, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
                  <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {completedClasses.length > 0 ? completedClasses.slice(0, 5).map((c) => (
+                    {completedClasses.length > 0 ? (showAllSessions ? completedClasses : completedClasses.slice(0, 5)).map((c) => (
                       <div key={c._id} className="p-6 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-all group">
                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                             <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'rgba(99, 102, 241, 0.1)', color: '#818cf8' }}>
@@ -388,16 +419,34 @@ export default function AdminCourseDetailPage() {
                                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{new Date(c.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</Typography>
                             </Box>
                          </Box>
-                         <Box sx={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: 2 }}>
-                            <Box sx={{ textAlign: 'right', mr: 2 }}>
+                         <Box sx={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                            <Box sx={{ textAlign: 'right', mr: 1.5 }}>
                                <Typography variant="body2" fontWeight="800" sx={{ color: 'text.primary' }}>{(c.duration || 0) / 60} hrs</Typography>
                                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>Duration</Typography>
                             </Box>
                             {c.homeworkFile && (
-                              <IconButton size="small" href={c.homeworkFile} target="_blank" sx={{ bgcolor: 'action.hover', color: 'text.primary', '&:hover': { bgcolor: '#4f46e5', color: 'white' } }}>
-                                 <Download size={18} />
+                              <IconButton size="small" href={c.homeworkFile} target="_blank" sx={{ bgcolor: 'action.hover', color: 'text.primary', '&:hover': { bgcolor: '#4f46e5', color: 'white' } }} title="Download Attachment">
+                                 <Download size={16} />
                               </IconButton>
                             )}
+                            <IconButton
+                              size="small"
+                              onClick={() => {
+                                setSelectedSessionToEdit(c);
+                                setIsSessionEditModalOpen(true);
+                              }}
+                              sx={{
+                                bgcolor: 'action.hover',
+                                color: 'primary.main',
+                                border: '1px solid',
+                                borderColor: 'divider',
+                                '&:hover': { bgcolor: 'primary.main', color: 'white', borderColor: 'primary.main' },
+                                transition: 'all 0.2s ease',
+                              }}
+                              title="Edit Session History"
+                            >
+                               <Edit size={16} />
+                            </IconButton>
                          </Box>
                       </div>
                     )) : (
@@ -414,6 +463,16 @@ export default function AdminCourseDetailPage() {
 
       <CourseMessageModal courseId={course._id} open={isMessageModalOpen} onClose={() => setIsMessageModalOpen(false)} />
       <AdminCourseEditModal open={isEditModalOpen} onClose={() => setIsEditModalOpen(false)} course={course} onUpdateSuccess={handleUpdateSuccess} />
+      <EditCompletedClassModal
+        open={isSessionEditModalOpen}
+        onClose={() => {
+          setIsSessionEditModalOpen(false);
+          setSelectedSessionToEdit(null);
+        }}
+        completedClass={selectedSessionToEdit}
+        onUpdateSuccess={handleSessionUpdateSuccess}
+        onDeleteSuccess={handleSessionDeleteSuccess}
+      />
     </Box>
   );
 }

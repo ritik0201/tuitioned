@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getCurrencySymbol } from "@/lib/currency";
+import EditCompletedClassModal from "@/components/admin/EditCompletedClassModal";
 
 interface Student {
   _id: string;
@@ -74,6 +75,8 @@ export default function TeacherCourseDetailPage() {
   const [isEditingClassesTaught, setIsEditingClassesTaught] = useState(false);
   const [classesTaughtValue, setClassesTaughtValue] = useState("0");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedSessionToEdit, setSelectedSessionToEdit] = useState<CompletedClass | null>(null);
+  const [isSessionEditModalOpen, setIsSessionEditModalOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +129,37 @@ export default function TeacherCourseDetailPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSessionUpdateSuccess = (updatedSession: CompletedClass) => {
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            completedClasses: prev.completedClasses.map((c) =>
+              c._id === updatedSession._id ? updatedSession : c
+            ),
+          }
+        : null
+    );
+  };
+
+  const handleSessionDeleteSuccess = (deletedSessionId: string, restoredClass?: boolean) => {
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            course: restoredClass
+              ? {
+                  ...prev.course,
+                  noOfClasses: (prev.course.noOfClasses || 0) + 1,
+                  noOfclassTeacher: Math.max(0, (prev.course.noOfclassTeacher || 1) - 1),
+                }
+              : prev.course,
+            completedClasses: prev.completedClasses.filter((c) => c._id !== deletedSessionId),
+          }
+        : null
+    );
   };
 
 
@@ -316,20 +350,41 @@ export default function TeacherCourseDetailPage() {
                         zIndex: 1,
                       }}
                     />
-                    <Box sx={{ pl: 3, flex: 1 }}>
-                      <Typography variant="subtitle1" fontWeight={700} color="text.primary">{c.topic}</Typography>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 2, color: "text.secondary", mt: 0.5 }}>
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                          <Calendar size={14} />
-                          <Typography variant="caption" fontWeight={600}>{new Date(c.completedAt).toLocaleDateString()}</Typography>
-                        </Box>
-                        {c.duration && (
+                    <Box sx={{ pl: 3, flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <Box>
+                        <Typography variant="subtitle1" fontWeight={700} color="text.primary">{c.topic}</Typography>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 2, color: "text.secondary", mt: 0.5 }}>
                           <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                            <Clock size={14} />
-                            <Typography variant="caption" fontWeight={600}>{c.duration} minutes</Typography>
+                            <Calendar size={14} />
+                            <Typography variant="caption" fontWeight={600}>{new Date(c.completedAt).toLocaleDateString()}</Typography>
                           </Box>
-                        )}
+                          {c.duration !== undefined && (
+                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                              <Clock size={14} />
+                              <Typography variant="caption" fontWeight={600}>{c.duration} minutes ({(c.duration / 60).toFixed(1)} hrs)</Typography>
+                            </Box>
+                          )}
+                        </Box>
                       </Box>
+
+                      <IconButton
+                        size="small"
+                        onClick={() => {
+                          setSelectedSessionToEdit(c);
+                          setIsSessionEditModalOpen(true);
+                        }}
+                        sx={{
+                          bgcolor: 'action.hover',
+                          color: 'primary.main',
+                          border: '1px solid',
+                          borderColor: 'divider',
+                          '&:hover': { bgcolor: 'primary.main', color: 'white', borderColor: 'primary.main' },
+                          transition: 'all 0.2s ease',
+                        }}
+                        title="Edit Session History"
+                      >
+                        <Edit size={16} />
+                      </IconButton>
                     </Box>
                   </Box>
                 ))}
@@ -342,6 +397,17 @@ export default function TeacherCourseDetailPage() {
           </Paper>
         </Box>
       </Box>
+
+      <EditCompletedClassModal
+        open={isSessionEditModalOpen}
+        onClose={() => {
+          setIsSessionEditModalOpen(false);
+          setSelectedSessionToEdit(null);
+        }}
+        completedClass={selectedSessionToEdit}
+        onUpdateSuccess={handleSessionUpdateSuccess}
+        onDeleteSuccess={handleSessionDeleteSuccess}
+      />
     </Box>
   );
 }
