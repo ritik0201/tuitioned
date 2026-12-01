@@ -894,7 +894,7 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
               fullWidth
               required
               size="small"
-              inputProps={{ min: 0 }}
+              inputProps={{ min: 0, step: "any" }}
             />
           </Box>
 
@@ -907,7 +907,7 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
               onChange={handleChange}
               fullWidth
               size="small"
-              inputProps={{ min: 0 }}
+              inputProps={{ min: 0, step: "any" }}
             />
             <TextField
               label="Teacher Completed Sessions"

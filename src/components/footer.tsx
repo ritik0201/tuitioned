@@ -11,7 +11,6 @@ import {
   Mail, 
   MapPin, 
   ArrowUp,
-  ArrowRight,
   BookOpen,
   ShieldCheck,
   Headphones
@@ -27,7 +26,6 @@ const footerLinks = {
   ],
   company: [
     { label: 'About Us', href: 'https://tuition-ed.com/about-us/' },
-    { label: 'Pricing Plans', href: '/pricing' },
     { label: 'Educational Blog', href: 'https://tuition-ed.com/blog/' },
     { label: 'Contact Us', href: 'https://tuition-ed.com/contact-us/' },
     { label: 'Become a Teacher', href: '/get-a-free-trial' },
@@ -58,34 +56,6 @@ const Footer = () => {
   return (
     <footer className="relative bg-card border-t border-border text-foreground pt-16 pb-12 transition-colors duration-200">
       <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        
-        {/* Top CTA Banner */}
-        <div className="bg-background border border-border p-8 md:p-10 mb-16 shadow-sm">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-7 space-y-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Start Learning Today
-              </span>
-              <h3 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground">
-                Ready to Transform Your Academics?
-              </h3>
-              <p className="text-muted-foreground text-sm leading-relaxed max-w-xl">
-                Book a 1-on-1 trial class with our verified expert tutors and experience personalized learning tailored to your goals.
-              </p>
-            </div>
-
-            <div className="lg:col-span-5 flex lg:justify-end">
-              <Link
-                href="/get-a-free-trial"
-                className="inline-flex items-center justify-center gap-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold px-8 py-4 text-base transition-all shadow-md hover:shadow-lg hover:scale-[1.02] cursor-pointer whitespace-nowrap"
-              >
-                <span>Book Free Trial Now</span>
-                <ArrowRight className="h-5 w-5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-
         {/* Feature Highlights Row */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-12 mb-12 border-b border-border">
           <div className="flex items-start gap-4">

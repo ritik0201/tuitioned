@@ -11,7 +11,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     return (
         <NextAppDirEmotionCacheProvider options={{ key: 'mui' }}>
             <SessionProvider>
-                <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
+                <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
                     <UIProvider>
                         <ClientThemeWrapper>{children}</ClientThemeWrapper>
                     </UIProvider>

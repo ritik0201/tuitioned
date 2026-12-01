@@ -13,22 +13,22 @@ export function ClientThemeWrapper({ children }: { children: React.ReactNode }) 
         setMounted(true);
     }, []);
 
-    const isLight = mounted && resolvedTheme === 'light';
+    const isDark = mounted ? resolvedTheme === 'dark' : false;
 
     const muiTheme = React.useMemo(
         () =>
             createTheme({
                 palette: {
-                    mode: isLight ? 'light' : 'dark',
+                    mode: isDark ? 'dark' : 'light',
                     background: {
-                        default: isLight ? '#f8fafc' : '#0f172a',
-                        paper: isLight ? '#ffffff' : '#1e293b',
+                        default: isDark ? '#0f172a' : '#f8fafc',
+                        paper: isDark ? '#1e293b' : '#ffffff',
                     },
                     text: {
-                        primary: isLight ? '#0f172a' : '#f8fafc',
-                        secondary: isLight ? '#475569' : '#94a3b8',
+                        primary: isDark ? '#f8fafc' : '#0f172a',
+                        secondary: isDark ? '#94a3b8' : '#475569',
                     },
-                    divider: isLight ? '#e2e8f0' : '#334155',
+                    divider: isDark ? '#334155' : '#e2e8f0',
                     primary: {
                         main: '#3b82f6',
                     },
@@ -36,13 +36,13 @@ export function ClientThemeWrapper({ children }: { children: React.ReactNode }) 
                         main: '#8b5cf6',
                     },
                     action: {
-                        hover: isLight ? 'rgba(0, 0, 0, 0.04)' : 'rgba(255, 255, 255, 0.08)',
-                        selected: isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.16)',
+                        hover: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)',
+                        selected: isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.08)',
                     }
                 },
             }),
-        [isLight],
+        [isDark],
     );
 
     return <MuiThemeProvider theme={muiTheme}><CssBaseline />{children}</MuiThemeProvider>;
-}
+}

@@ -908,7 +908,8 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
                               <Input 
                                 type="number" 
                                 min="0"
-                                placeholder="e.g. 500" 
+                                step="any"
+                                placeholder="e.g. 500 or 8.5" 
                                 {...field} 
                                 className="bg-slate-100 dark:bg-slate-900 border-emerald-500/30 text-slate-900 dark:text-slate-100 h-11 pl-8 rounded-lg text-sm font-bold" 
                               />
@@ -929,6 +930,7 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
                               <Input 
                                 type="number" 
                                 min="0"
+                                step="any"
                                 placeholder="Optional (e.g. 300)" 
                                 {...field} 
                                 className="bg-slate-100 dark:bg-slate-900 border-emerald-500/30 text-slate-900 dark:text-slate-100 h-11 pl-8 rounded-lg text-sm font-bold" 
