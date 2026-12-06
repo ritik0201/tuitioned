@@ -20,6 +20,8 @@ const footerLinks = {
   courses: [
     { label: 'K-12 School Tuition', href: 'https://tuition-ed.com/k-12-school-time-courses/' },
     { label: 'Math Programs (K-12)', href: '/math-programs' },
+    { label: 'Science Programs (K-12)', href: '/science-programs' },
+    { label: 'English Programs (K-12)', href: '/english-programs' },
     { label: 'Language & Communication', href: '/get-a-free-trial' },
     { label: 'Coding & Technology', href: '/get-a-free-trial' },
     { label: 'Exam Preparation', href: '/get-a-free-trial' },
