@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
 import {
   Check,
   ShieldCheck,
@@ -14,6 +16,7 @@ import {
   Users,
   FileText,
   Calendar,
+  Share2,
 } from 'lucide-react';
 
 export type CurrencyKey = 'INR' | 'USD' | 'GBP' | 'AUD';
@@ -138,6 +141,52 @@ function getGradeLabel(g: GradeKey): string {
   return g === 'K' ? 'Kindergarten' : `Grade ${g}`;
 }
 
+function parseGradeParam(raw: string | null): GradeKey | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toUpperCase();
+  return GRADES.includes(normalized as GradeKey) ? (normalized as GradeKey) : null;
+}
+
+function parseCurrencyParam(raw: string | null): CurrencyKey | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toUpperCase();
+  return normalized in CURRENCIES ? (normalized as CurrencyKey) : null;
+}
+
+function ProgramUrlSync({
+  onSyncGrade,
+  onSyncCurrency,
+}: {
+  onSyncGrade: (g: GradeKey) => void;
+  onSyncCurrency: (c: CurrencyKey) => void;
+}) {
+  const searchParams = useSearchParams();
+  const hasSyncedRef = useRef(false);
+
+  useEffect(() => {
+    const parsedGrade = parseGradeParam(searchParams.get('grade'));
+    const parsedCur = parseCurrencyParam(
+      searchParams.get('currency') ?? searchParams.get('cur')
+    );
+
+    if (parsedGrade) {
+      onSyncGrade(parsedGrade);
+    } else if (hasSyncedRef.current) {
+      onSyncGrade('5');
+    }
+
+    if (parsedCur) {
+      onSyncCurrency(parsedCur);
+    } else if (hasSyncedRef.current) {
+      onSyncCurrency('INR');
+    }
+
+    hasSyncedRef.current = true;
+  }, [searchParams, onSyncGrade, onSyncCurrency]);
+
+  return null;
+}
+
 export default function SubjectProgramView({
   heroTitlePrefix,
   heroSubtitle,
@@ -145,9 +194,82 @@ export default function SubjectProgramView({
   curriculum,
   outcomes,
 }: SubjectProgramProps) {
+  const pathname = usePathname();
   const [grade, setGrade] = useState<GradeKey>('5');
   const [cur, setCur] = useState<CurrencyKey>('INR');
   const [openFaq, setOpenFaq] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const syncUrlParams = useCallback(
+    (nextGrade: GradeKey, nextCur: CurrencyKey) => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      params.set('grade', nextGrade);
+      params.set('currency', nextCur);
+      params.delete('cur');
+      const nextUrl = `${pathname}?${params.toString()}`;
+      window.history.replaceState(null, '', nextUrl);
+    },
+    [pathname]
+  );
+
+  const handleGradeChange = (nextGrade: GradeKey) => {
+    setGrade(nextGrade);
+    syncUrlParams(nextGrade, cur);
+  };
+
+  const handleCurrencyChange = (nextCur: CurrencyKey) => {
+    setCur(nextCur);
+    syncUrlParams(grade, nextCur);
+  };
+
+  const handleCopyShareLink = async () => {
+    if (typeof window === 'undefined') return;
+    syncUrlParams(grade, cur);
+    const shareUrl = `${window.location.origin}${pathname}?grade=${grade}&currency=${cur}`;
+
+    let copiedOk = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        copiedOk = true;
+      }
+    } catch {
+      copiedOk = false;
+    }
+
+    if (!copiedOk) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = shareUrl;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        copiedOk = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        copiedOk = false;
+      }
+    }
+
+    if (copiedOk) {
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
+      toast.success(`Link copied for ${getGradeLabel(grade)} (${cur})`);
+    } else {
+      toast.error('Unable to copy link. Please copy the URL from the address bar.');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const packages = [
     {
@@ -223,6 +345,9 @@ export default function SubjectProgramView({
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
+      <Suspense fallback={null}>
+        <ProgramUrlSync onSyncGrade={setGrade} onSyncCurrency={setCur} />
+      </Suspense>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
         {/* Header Hero */}
         <header className="text-center max-w-3xl mx-auto mb-10">
@@ -261,22 +386,47 @@ export default function SubjectProgramView({
         </header>
 
         {/* Currency Selector Bar */}
-        <div className="flex justify-center items-center gap-3 mb-6">
-          <label htmlFor="country-select" className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <Globe className="w-3.5 h-3.5" /> Country:
-          </label>
-          <select
-            id="country-select"
-            value={cur}
-            onChange={(e) => setCur(e.target.value as CurrencyKey)}
-            className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold rounded-lg px-3 py-1.5 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        <div className="flex flex-wrap justify-center items-center gap-3 mb-6">
+          <div className="flex items-center gap-2">
+            <label htmlFor="country-select" className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5" /> Country:
+            </label>
+            <select
+              id="country-select"
+              value={cur}
+              onChange={(e) => handleCurrencyChange(e.target.value as CurrencyKey)}
+              className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 text-sm font-semibold rounded-lg px-3 py-1.5 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {Object.entries(CURRENCIES).map(([code, info]) => (
+                <option key={code} value={code}>
+                  {info.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopyShareLink}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-semibold border transition-all cursor-pointer shadow-sm ${
+              copied
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400'
+            }`}
+            title={`Copy link for ${getGradeLabel(grade)} in ${cur}`}
           >
-            {Object.entries(CURRENCIES).map(([code, info]) => (
-              <option key={code} value={code}>
-                {info.label}
-              </option>
-            ))}
-          </select>
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                <span>Link Copied!</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Copy Share Link</span>
+              </>
+            )}
+          </button>
         </div>
 
         {/* Grade Selection Chips */}
@@ -286,7 +436,7 @@ export default function SubjectProgramView({
             return (
               <button
                 key={g}
-                onClick={() => setGrade(g)}
+                onClick={() => handleGradeChange(g)}
                 className={`px-3.5 py-1.5 text-sm font-bold transition-all rounded-full cursor-pointer ${
                   isSelected
                     ? 'bg-indigo-600 dark:bg-indigo-500 text-white shadow-md shadow-indigo-500/25 scale-105'
