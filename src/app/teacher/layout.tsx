@@ -295,8 +295,8 @@ export default function TeacherLayout({
       >
         <Toolbar />
         {loadingStatus ? (
-          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 'calc(100vh - 100px)', color: 'white' }}>
-            <Typography>Loading...</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 'calc(100vh - 100px)', color: 'text.secondary' }}>
+            <Typography fontWeight={600}>Loading...</Typography>
           </Box>
         ) : teacherStatus === 'approved' ? (
           children
@@ -306,20 +306,76 @@ export default function TeacherLayout({
             flexDirection: 'column', 
             alignItems: 'center', 
             justifyContent: 'center', 
-            height: '80vh', 
-            color: 'white',
+            minHeight: 'calc(100vh - 140px)', 
+            color: 'text.primary',
             textAlign: 'center',
-            p: 3
+            px: 2,
+            py: 4
           }}>
-            <AlertCircle size={64} className={teacherStatus === 'rejected' ? "text-red-500 mb-4" : "text-yellow-500 mb-4"} />
-            <Typography variant="h4" gutterBottom fontWeight="bold">
-              Account {teacherStatus === 'rejected' ? 'Rejected' : 'Pending Approval'}
-            </Typography>
-            <Typography variant="body1" sx={{ maxWidth: 600, color: 'gray.400' }}>
-              {teacherStatus === 'rejected' 
-                ? "We're sorry, but your application to become a teacher has been rejected. Please contact support for more information."
-                : "Your application is currently under review by our administrators. You will receive full access to the dashboard and courses once your account is approved."}
-            </Typography>
+            <Box
+              sx={{
+                maxWidth: 520,
+                width: '100%',
+                bgcolor: 'background.paper',
+                border: '1px solid',
+                borderColor: 'divider',
+                borderRadius: 4,
+                p: { xs: 3.5, sm: 5 },
+                boxShadow: '0 10px 30px -10px rgba(15, 23, 42, 0.08)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+              }}
+            >
+              <Box
+                sx={{
+                  width: 80,
+                  height: 80,
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  mb: 2.5,
+                  bgcolor: teacherStatus === 'rejected' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.14)',
+                  color: teacherStatus === 'rejected' ? '#ef4444' : '#d97706',
+                  border: '1px solid',
+                  borderColor: teacherStatus === 'rejected' ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.32)',
+                }}
+              >
+                <AlertCircle size={40} />
+              </Box>
+              <Typography
+                variant="caption"
+                sx={(theme) => ({
+                  px: 1.5,
+                  py: 0.5,
+                  borderRadius: 99,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                  mb: 1.5,
+                  bgcolor: teacherStatus === 'rejected' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(245, 158, 11, 0.14)',
+                  color:
+                    teacherStatus === 'rejected'
+                      ? theme.palette.mode === 'dark'
+                        ? '#f87171'
+                        : '#dc2626'
+                      : theme.palette.mode === 'dark'
+                      ? '#fbbf24'
+                      : '#b45309',
+                })}
+              >
+                {teacherStatus === 'rejected' ? 'Application Status' : 'Under Review'}
+              </Typography>
+              <Typography variant="h4" gutterBottom fontWeight={800} sx={{ color: 'text.primary', fontSize: { xs: '1.65rem', sm: '2rem' } }}>
+                Account {teacherStatus === 'rejected' ? 'Rejected' : 'Pending Approval'}
+              </Typography>
+              <Typography variant="body1" sx={{ color: 'text.secondary', lineHeight: 1.7, mt: 0.5 }}>
+                {teacherStatus === 'rejected' 
+                  ? "We're sorry, but your application to become a teacher has been rejected. Please contact support for more information."
+                  : "Your application is currently under review by our administrators. You will receive full access to the dashboard and courses once your account is approved."}
+              </Typography>
+            </Box>
           </Box>
         )}
       </Box>

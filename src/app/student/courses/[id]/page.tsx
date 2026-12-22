@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useParams, useRouter, notFound, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
   Calendar as CalendarIcon,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Video,
   IndianRupee,
@@ -23,6 +25,7 @@ import {
   Target,
   Sparkles
 } from "lucide-react";
+import { groupCompletedClassesByMonth } from "@/lib/monthlyLogs";
 import Calendar from "@/components/lightswind/calendar";
 import { toast } from "sonner";
 import CourseMessageModal from "@/components/CourseMessageModal";
@@ -112,6 +115,16 @@ export default function CourseDetailPage() {
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
   const [classesToAdd, setClassesToAdd] = useState(6);
   const [calendarMonth, setCalendarMonth] = useState<Date>(new Date());
+  const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
+
+  const toggleMonth = (monthKey: string) => {
+    setExpandedMonths((prev) => ({ ...prev, [monthKey]: !prev[monthKey] }));
+  };
+
+  const monthlyLessons = useMemo(
+    () => groupCompletedClassesByMonth(completedClasses),
+    [completedClasses]
+  );
 
   const handleOpenModal = () => setIsModalOpen(true);
   const handleCloseModal = () => {
@@ -435,33 +448,114 @@ export default function CourseDetailPage() {
               <h3 className="text-lg font-black uppercase text-slate-900 dark:text-slate-200 flex items-center gap-2">
                 <TrendingUp className="h-5 w-5 text-green-600 dark:text-green-400" /> Lesson History
               </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {completedClasses.length > 0 ? (
-                  completedClasses.map((c) => (
-                    <div key={c._id} className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-none space-y-2">
-                      <p className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">
-                        {new Date(c.completedAt).toLocaleDateString()}
-                      </p>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{c.topic}</h4>
-                      {c.homeworkFile && (
-                        <Button 
-                          variant="ghost" 
-                          className="w-full h-8 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:bg-slate-200 dark:hover:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-xs rounded-none flex items-center justify-center gap-1"
-                          asChild
-                        >
-                          <a href={c.homeworkFile} target="_blank" rel="noopener noreferrer">
-                            <Download className="h-3 w-3" /> Homework
-                          </a>
-                        </Button>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div className="col-span-full p-8 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-none">
-                    <p className="text-slate-500 text-xs font-bold uppercase">No lessons recorded yet.</p>
+
+              {/* Current Month - Always Open */}
+              <div className="border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900">
+                <div className="px-4 py-3 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-200/80 dark:border-indigo-900/60 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-black text-slate-900 dark:text-white">
+                      {monthlyLessons.currentMonth.monthLabel}
+                    </span>
+                    <Badge className="bg-indigo-600 text-white rounded-none text-[10px] font-bold uppercase">
+                      Current Month
+                    </Badge>
                   </div>
-                )}
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                    {monthlyLessons.currentMonth.classCount}{" "}
+                    {monthlyLessons.currentMonth.classCount === 1 ? "lesson" : "lessons"}
+                  </span>
+                </div>
+
+                <div className="p-4">
+                  {monthlyLessons.currentMonth.classes.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {monthlyLessons.currentMonth.classes.map((c) => (
+                        <div key={c._id} className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-none space-y-2">
+                          <p className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">
+                            {new Date(c.completedAt).toLocaleDateString()}
+                          </p>
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{c.topic}</h4>
+                          {c.homeworkFile && (
+                            <Button
+                              variant="ghost"
+                              className="w-full h-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-200 dark:hover:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-xs rounded-none flex items-center justify-center gap-1"
+                              asChild
+                            >
+                              <a href={c.homeworkFile} target="_blank" rel="noopener noreferrer">
+                                <Download className="h-3 w-3" /> Homework
+                              </a>
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center">
+                      <p className="text-slate-500 text-xs font-bold uppercase">
+                        No lessons recorded in {monthlyLessons.currentMonth.monthLabel} yet.
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {/* Previous Months - Collapsible Dropdowns */}
+              {monthlyLessons.previousMonths.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 pt-1">
+                    Previous Months
+                  </p>
+                  {monthlyLessons.previousMonths.map((month) => {
+                    const isOpen = !!expandedMonths[month.monthKey];
+                    return (
+                      <div key={month.monthKey} className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+                        <button
+                          type="button"
+                          onClick={() => toggleMonth(month.monthKey)}
+                          className="w-full px-4 py-3 flex items-center justify-between text-left bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2">
+                            {isOpen ? (
+                              <ChevronDown className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4 text-slate-600 dark:text-slate-300" />
+                            )}
+                            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                              {month.monthLabel}
+                            </span>
+                          </div>
+                          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                            {month.classCount} {month.classCount === 1 ? "lesson" : "lessons"}
+                          </span>
+                        </button>
+                        {isOpen && (
+                          <div className="p-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {month.classes.map((c) => (
+                              <div key={c._id} className="p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-none space-y-2">
+                                <p className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400">
+                                  {new Date(c.completedAt).toLocaleDateString()}
+                                </p>
+                                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{c.topic}</h4>
+                                {c.homeworkFile && (
+                                  <Button
+                                    variant="ghost"
+                                    className="w-full h-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-200 dark:hover:bg-slate-800 text-indigo-600 dark:text-indigo-400 font-bold text-xs rounded-none flex items-center justify-center gap-1"
+                                    asChild
+                                  >
+                                    <a href={c.homeworkFile} target="_blank" rel="noopener noreferrer">
+                                      <Download className="h-3 w-3" /> Homework
+                                    </a>
+                                  </Button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 

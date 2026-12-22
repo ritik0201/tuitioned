@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Typography,
@@ -10,6 +10,7 @@ import {
   Divider,
   Box,
   Chip,
+  Collapse,
   useTheme,
   useMediaQuery,
   Stack,
@@ -36,7 +37,8 @@ import {
   Activity,
   Zap,
   TrendingUp,
-  ChevronRight
+  ChevronRight,
+  ChevronDown
 } from "lucide-react";
 import Link from "next/link";
 import CourseMessageModal from "@/components/CourseMessageModal";
@@ -46,6 +48,7 @@ import AdminCourseEditModal from "@/components/AdminCourseEditModal";
 import EditCompletedClassModal from "@/components/admin/EditCompletedClassModal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrencySymbol } from "@/lib/currency";
+import { groupCompletedClassesByMonth, formatHoursFromMinutes } from "@/lib/monthlyLogs";
 import { motion } from "framer-motion";
 
 interface CompletedClass {
@@ -110,7 +113,16 @@ export default function AdminCourseDetailPage() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedSessionToEdit, setSelectedSessionToEdit] = useState<CompletedClass | null>(null);
   const [isSessionEditModalOpen, setIsSessionEditModalOpen] = useState(false);
-  const [showAllSessions, setShowAllSessions] = useState(false);
+  const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
+
+  const toggleMonth = (monthKey: string) => {
+    setExpandedMonths((prev) => ({ ...prev, [monthKey]: !prev[monthKey] }));
+  };
+
+  const monthlyLogs = useMemo(
+    () => groupCompletedClassesByMonth(completedClasses),
+    [completedClasses]
+  );
 
   useEffect(() => {
     if (!courseId) return;
@@ -396,66 +408,172 @@ export default function AdminCourseDetailPage() {
            {/* Class Logs History */}
            <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.7 }}>
               <Box sx={{ mb: 4, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <SectionHeader title="Academic Logs" icon={<Activity size={24} />} subtitle="Completed session history" />
-                {completedClasses.length > 5 && (
-                  <Button
-                    onClick={() => setShowAllSessions(!showAllSessions)}
-                    sx={{ color: '#818cf8', fontWeight: 800, textTransform: 'none' }}
-                  >
-                    {showAllSessions ? 'Show Recent (5)' : `View All (${completedClasses.length})`}
-                  </Button>
-                )}
+                <SectionHeader title="Academic Logs" icon={<Activity size={24} />} subtitle="Completed session history by month" />
               </Box>
-              <Box sx={{ bgcolor: 'background.paper', borderRadius: 8, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
-                 <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                    {completedClasses.length > 0 ? (showAllSessions ? completedClasses : completedClasses.slice(0, 5)).map((c) => (
-                      <div key={c._id} className="p-6 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-all group">
-                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'rgba(99, 102, 241, 0.1)', color: '#818cf8' }}>
-                               <BookOpen size={18} />
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                 {/* Current Month - Always Open */}
+                 <Box sx={{ bgcolor: 'background.paper', borderRadius: 6, border: '1px solid', borderColor: 'primary.main', overflow: 'hidden' }}>
+                    <Box sx={{ px: 4, py: 2.5, bgcolor: 'action.hover', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                          <Typography variant="subtitle1" fontWeight={800} sx={{ color: 'text.primary' }}>
+                            {monthlyLogs.currentMonth.monthLabel}
+                          </Typography>
+                          <Chip label="Current Month" size="small" color="primary" sx={{ height: 22, fontWeight: 800 }} />
+                       </Box>
+                       <Typography variant="caption" fontWeight={700} sx={{ color: 'text.secondary' }}>
+                         {monthlyLogs.currentMonth.classCount} {monthlyLogs.currentMonth.classCount === 1 ? 'session' : 'sessions'}
+                         {monthlyLogs.currentMonth.totalMinutes > 0 ? ` · ${formatHoursFromMinutes(monthlyLogs.currentMonth.totalMinutes)}` : ''}
+                       </Typography>
+                    </Box>
+                    <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                       {monthlyLogs.currentMonth.classes.length > 0 ? monthlyLogs.currentMonth.classes.map((c) => (
+                         <div key={c._id} className="p-6 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-all group">
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                               <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'rgba(99, 102, 241, 0.1)', color: '#818cf8' }}>
+                                  <BookOpen size={18} />
+                               </Box>
+                               <Box>
+                                  <Typography variant="body1" fontWeight="800" sx={{ color: 'text.primary' }}>{c.topic}</Typography>
+                                  <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{new Date(c.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</Typography>
+                               </Box>
                             </Box>
-                            <Box>
-                               <Typography variant="body1" fontWeight="800" sx={{ color: 'text.primary' }}>{c.topic}</Typography>
-                               <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{new Date(c.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</Typography>
+                            <Box sx={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                               <Box sx={{ textAlign: 'right', mr: 1.5 }}>
+                                  <Typography variant="body2" fontWeight="800" sx={{ color: 'text.primary' }}>{((c.duration || 0) / 60).toFixed(1).replace(/\.0$/, '')} hrs</Typography>
+                                  <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>Duration</Typography>
+                               </Box>
+                               {c.homeworkFile && (
+                                 <IconButton size="small" href={c.homeworkFile} target="_blank" sx={{ bgcolor: 'action.hover', color: 'text.primary', '&:hover': { bgcolor: '#4f46e5', color: 'white' } }} title="Download Attachment">
+                                    <Download size={16} />
+                                 </IconButton>
+                               )}
+                               <IconButton
+                                 size="small"
+                                 onClick={() => {
+                                   setSelectedSessionToEdit(c);
+                                   setIsSessionEditModalOpen(true);
+                                 }}
+                                 sx={{
+                                   bgcolor: 'action.hover',
+                                   color: 'primary.main',
+                                   border: '1px solid',
+                                   borderColor: 'divider',
+                                   '&:hover': { bgcolor: 'primary.main', color: 'white', borderColor: 'primary.main' },
+                                   transition: 'all 0.2s ease',
+                                 }}
+                                 title="Edit Session History"
+                               >
+                                  <Edit size={16} />
+                               </IconButton>
                             </Box>
+                         </div>
+                       )) : (
+                         <Box sx={{ p: 6, textAlign: 'center', opacity: 0.7 }}>
+                            <Zap size={36} className="mx-auto mb-2 text-slate-400" />
+                            <Typography fontWeight="700" sx={{ color: 'text.secondary' }}>
+                              No sessions logged in {monthlyLogs.currentMonth.monthLabel} yet
+                            </Typography>
                          </Box>
-                         <Box sx={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                            <Box sx={{ textAlign: 'right', mr: 1.5 }}>
-                               <Typography variant="body2" fontWeight="800" sx={{ color: 'text.primary' }}>{(c.duration || 0) / 60} hrs</Typography>
-                               <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>Duration</Typography>
-                            </Box>
-                            {c.homeworkFile && (
-                              <IconButton size="small" href={c.homeworkFile} target="_blank" sx={{ bgcolor: 'action.hover', color: 'text.primary', '&:hover': { bgcolor: '#4f46e5', color: 'white' } }} title="Download Attachment">
-                                 <Download size={16} />
-                              </IconButton>
-                            )}
-                            <IconButton
-                              size="small"
-                              onClick={() => {
-                                setSelectedSessionToEdit(c);
-                                setIsSessionEditModalOpen(true);
-                              }}
-                              sx={{
-                                bgcolor: 'action.hover',
-                                color: 'primary.main',
-                                border: '1px solid',
-                                borderColor: 'divider',
-                                '&:hover': { bgcolor: 'primary.main', color: 'white', borderColor: 'primary.main' },
-                                transition: 'all 0.2s ease',
-                              }}
-                              title="Edit Session History"
-                            >
-                               <Edit size={16} />
-                            </IconButton>
-                         </Box>
-                      </div>
-                    )) : (
-                      <Box sx={{ p: 10, textAlign: 'center', opacity: 0.5 }}>
-                         <Zap size={48} className="mx-auto mb-4 text-slate-400" />
-                         <Typography fontWeight="800" sx={{ color: 'text.primary' }}>NO SESSIONS LOGGED</Typography>
-                      </Box>
-                    )}
-                 </div>
+                       )}
+                    </div>
+                 </Box>
+
+                 {/* Previous Months - Collapsible Dropdowns */}
+                 {monthlyLogs.previousMonths.length > 0 && (
+                   <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                      <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                        Previous Months
+                      </Typography>
+                      {monthlyLogs.previousMonths.map((month) => {
+                        const isOpen = !!expandedMonths[month.monthKey];
+                        return (
+                          <Box key={month.monthKey} sx={{ bgcolor: 'background.paper', borderRadius: 4, border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
+                             <Box
+                               component="button"
+                               type="button"
+                               onClick={() => toggleMonth(month.monthKey)}
+                               sx={{
+                                 width: '100%',
+                                 px: 3,
+                                 py: 2,
+                                 display: 'flex',
+                                 alignItems: 'center',
+                                 justifyContent: 'space-between',
+                                 bgcolor: isOpen ? 'action.selected' : 'action.hover',
+                                 border: 'none',
+                                 cursor: 'pointer',
+                                 textAlign: 'left',
+                                 color: 'text.primary',
+                                 '&:hover': { bgcolor: 'action.selected' },
+                               }}
+                             >
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                   {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                                   <Typography variant="subtitle2" fontWeight={800}>
+                                     {month.monthLabel}
+                                   </Typography>
+                                </Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                                   <Chip label={`${month.classCount} ${month.classCount === 1 ? 'session' : 'sessions'}`} size="small" variant="outlined" sx={{ height: 22, fontWeight: 700 }} />
+                                   {month.totalMinutes > 0 && (
+                                     <Typography variant="caption" fontWeight={700} sx={{ color: 'text.secondary' }}>
+                                       {formatHoursFromMinutes(month.totalMinutes)}
+                                     </Typography>
+                                   )}
+                                </Box>
+                             </Box>
+                             <Collapse in={isOpen} unmountOnExit>
+                                <Divider />
+                                <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                                   {month.classes.map((c) => (
+                                     <div key={c._id} className="p-6 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-all group">
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                                           <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'rgba(99, 102, 241, 0.1)', color: '#818cf8' }}>
+                                              <BookOpen size={18} />
+                                           </Box>
+                                           <Box>
+                                              <Typography variant="body1" fontWeight="800" sx={{ color: 'text.primary' }}>{c.topic}</Typography>
+                                              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>{new Date(c.completedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</Typography>
+                                           </Box>
+                                        </Box>
+                                        <Box sx={{ textAlign: 'right', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                                           <Box sx={{ textAlign: 'right', mr: 1.5 }}>
+                                              <Typography variant="body2" fontWeight="800" sx={{ color: 'text.primary' }}>{((c.duration || 0) / 60).toFixed(1).replace(/\.0$/, '')} hrs</Typography>
+                                              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>Duration</Typography>
+                                           </Box>
+                                           {c.homeworkFile && (
+                                             <IconButton size="small" href={c.homeworkFile} target="_blank" sx={{ bgcolor: 'action.hover', color: 'text.primary', '&:hover': { bgcolor: '#4f46e5', color: 'white' } }} title="Download Attachment">
+                                                <Download size={16} />
+                                             </IconButton>
+                                           )}
+                                           <IconButton
+                                             size="small"
+                                             onClick={() => {
+                                               setSelectedSessionToEdit(c);
+                                               setIsSessionEditModalOpen(true);
+                                             }}
+                                             sx={{
+                                               bgcolor: 'action.hover',
+                                               color: 'primary.main',
+                                               border: '1px solid',
+                                               borderColor: 'divider',
+                                               '&:hover': { bgcolor: 'primary.main', color: 'white', borderColor: 'primary.main' },
+                                               transition: 'all 0.2s ease',
+                                             }}
+                                             title="Edit Session History"
+                                           >
+                                              <Edit size={16} />
+                                           </IconButton>
+                                        </Box>
+                                     </div>
+                                   ))}
+                                </div>
+                             </Collapse>
+                          </Box>
+                        );
+                      })}
+                   </Box>
+                 )}
               </Box>
            </motion.div>
         </div>

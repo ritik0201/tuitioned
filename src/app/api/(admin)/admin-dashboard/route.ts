@@ -15,6 +15,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
 
+    const now = new Date();
+    const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
     // 1. Fetch key metrics in parallel
     const [
       totalStudents,
@@ -22,6 +25,7 @@ export async function GET(request: NextRequest) {
       activeCourses,
       allCoursesForEarnings,
       recentDemos,
+      upcomingDemos,
       recentStudents,
     ] = await Promise.all([
       User.countDocuments({ role: 'student' }),
@@ -35,6 +39,22 @@ export async function GET(request: NextRequest) {
           path: 'studentId',
           select: 'fullName email',
           model: User
+        })
+        .lean(),
+      DemoClass.find({
+        status: { $in: ['pending', 'confirmed'] },
+        bookingDateAndTime: { $gte: now, $lte: sevenDaysLater },
+      })
+        .sort({ bookingDateAndTime: 1 })
+        .populate({
+          path: 'studentId',
+          select: 'fullName email mobile profileImage',
+          model: User,
+        })
+        .populate({
+          path: 'teacherId',
+          select: 'fullName email',
+          model: User,
         })
         .lean(),
       User.find({ role: 'student' })
@@ -57,6 +77,7 @@ export async function GET(request: NextRequest) {
       activeCourses,
       totalPendingEarnings,
       recentDemos,
+      upcomingDemos,
       recentStudents,
     };
 

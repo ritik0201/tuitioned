@@ -4,7 +4,9 @@ import { authOptions } from '@/lib/auth';
 import dbConnect from '@/lib/dbConnect';
 import Course from '@/models/Course';
 import CompletedClass from '@/models/CompletedClass';
+import User from '@/models/User';
 import cloudinary from '@/lib/cloudinary';
+import { sendTwoClassesLeftReminder, type ReminderCourseInfo } from '@/lib/classReminders';
 import mongoose from 'mongoose';
 
 export async function POST(request: NextRequest) {
@@ -50,6 +52,9 @@ export async function POST(request: NextRequest) {
     }
 
     let newCompletedClass;
+    const txResult: {
+      reminderCourse: (ReminderCourseInfo & { studentId: string; teacherId: string }) | null;
+    } = { reminderCourse: null };
 
     await dbSession.withTransaction(async () => {
       const course = await Course.findById(courseId).session(dbSession);
@@ -65,6 +70,8 @@ export async function POST(request: NextRequest) {
       if (course.noOfClasses <= 0) {
         throw new Error('No remaining classes to complete.');
       }
+
+      const previousNoOfClasses = course.noOfClasses;
 
       // Decrement the number of classes
       course.noOfClasses -= 1;
@@ -85,7 +92,52 @@ export async function POST(request: NextRequest) {
 
       await newCompletedClass.save({ session: dbSession });
       await course.save({ session: dbSession });
+
+      if (previousNoOfClasses > 2 && course.noOfClasses === 2) {
+        txResult.reminderCourse = {
+          _id: course._id.toString(),
+          title: course.title,
+          grade: course.grade,
+          noOfClasses: course.noOfClasses,
+          noOfclassTeacher: course.noOfclassTeacher || 0,
+          studentId: course.studentId.toString(),
+          teacherId: course.teacherId.toString(),
+        };
+      }
     });
+
+    if (txResult.reminderCourse) {
+      try {
+        const [student, teacher] = await Promise.all([
+          User.findById(txResult.reminderCourse.studentId)
+            .select('fullName email mobile')
+            .lean(),
+          User.findById(txResult.reminderCourse.teacherId)
+            .select('fullName email')
+            .lean(),
+        ]);
+
+        await sendTwoClassesLeftReminder({
+          course: txResult.reminderCourse,
+          student: student
+            ? {
+                _id: student._id.toString(),
+                fullName: student.fullName,
+                email: student.email,
+                mobile: student.mobile,
+              }
+            : null,
+          teacher: teacher
+            ? {
+                fullName: teacher.fullName,
+                email: teacher.email,
+              }
+            : null,
+        });
+      } catch (reminderError) {
+        console.error('Error sending 2-classes-left reminder:', reminderError);
+      }
+    }
 
     return NextResponse.json({
       success: true,

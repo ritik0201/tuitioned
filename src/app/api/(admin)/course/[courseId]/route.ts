@@ -6,6 +6,7 @@ import Course from "@/models/Course";
 import User from "@/models/User";
 import mongoose from "mongoose";
 import CompletedClass from "@/models/CompletedClass";
+import { sendTwoClassesLeftReminder } from "@/lib/classReminders";
 
 /**
  * GET /api/admin/course/{courseId}
@@ -206,6 +207,16 @@ export async function PUT(
       updateData.teacherId = new mongoose.Types.ObjectId(teacherId);
     }
 
+    const existingCourse = await Course.findById(courseId)
+      .select("noOfClasses")
+      .lean<{ noOfClasses?: number } | null>();
+    if (!existingCourse) {
+      return NextResponse.json(
+        { success: false, message: "Course not found" },
+        { status: 404 }
+      );
+    }
+
     // 5. Update the course
     const updatedCourse = await Course.findByIdAndUpdate(
       courseId,
@@ -228,6 +239,51 @@ export async function PUT(
         { success: false, message: "Course not found" },
         { status: 404 }
       );
+    }
+
+    if (
+      noOfClasses !== undefined &&
+      (existingCourse.noOfClasses ?? 0) > 2 &&
+      updatedCourse.noOfClasses === 2
+    ) {
+      try {
+        const studentDoc = updatedCourse.studentId as {
+          _id?: mongoose.Types.ObjectId;
+          fullName?: string;
+          email?: string;
+          mobile?: string;
+        } | null;
+        const teacherDoc = updatedCourse.teacherId as {
+          fullName?: string;
+          email?: string;
+        } | null;
+
+        await sendTwoClassesLeftReminder({
+          course: {
+            _id: updatedCourse._id.toString(),
+            title: updatedCourse.title,
+            grade: updatedCourse.grade,
+            noOfClasses: updatedCourse.noOfClasses,
+            noOfclassTeacher: updatedCourse.noOfclassTeacher || 0,
+          },
+          student: studentDoc
+            ? {
+                _id: studentDoc._id?.toString(),
+                fullName: studentDoc.fullName,
+                email: studentDoc.email,
+                mobile: studentDoc.mobile,
+              }
+            : null,
+          teacher: teacherDoc
+            ? {
+                fullName: teacherDoc.fullName,
+                email: teacherDoc.email,
+              }
+            : null,
+        });
+      } catch (reminderError) {
+        console.error("Error sending 2-classes-left reminder:", reminderError);
+      }
     }
 
     return NextResponse.json({

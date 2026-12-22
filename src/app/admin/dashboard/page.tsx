@@ -19,7 +19,9 @@ import {
   ShieldCheck,
   Activity,
   Zap,
-  Target
+  Target,
+  Calendar,
+  Video
 } from "lucide-react";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +29,19 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Box, IconButton } from "@mui/material";
+
+interface UpcomingDemoItem {
+  _id: string;
+  studentName?: string;
+  subject: string;
+  grade: string;
+  bookingDateAndTime: string;
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
+  timeZone?: string;
+  joinLink?: string;
+  studentId?: { _id: string; fullName: string; email: string; mobile?: string; profileImage?: string } | null;
+  teacherId?: { _id: string; fullName: string; email: string } | null;
+}
 
 interface DashboardData {
   totalStudents: number;
@@ -38,6 +53,7 @@ interface DashboardData {
     subject: string;
     studentId: { _id: string; fullName: string; email: string; profileImage?: string };
   }[];
+  upcomingDemos: UpcomingDemoItem[];
   recentStudents: {
     _id: string;
     fullName: string;
@@ -45,6 +61,18 @@ interface DashboardData {
     createdAt: string;
     profileImage?: string;
   }[];
+}
+
+function getRelativeDemoBadge(dateIso: string): { label: string; tone: 'today' | 'soon' | 'upcoming' } {
+  const target = new Date(dateIso);
+  const now = new Date();
+  const startOfNow = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfTarget = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
+  const diffDays = Math.round((startOfTarget - startOfNow) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return { label: 'Today', tone: 'today' };
+  if (diffDays === 1) return { label: 'Tomorrow', tone: 'soon' };
+  return { label: `In ${diffDays} days`, tone: 'upcoming' };
 }
 
 const StatCard = ({
@@ -191,6 +219,141 @@ export default function AdminDashboardPage() {
         <StatCard title="Platform Revenue" value={`₹${totalEarnings}`} icon={<DollarSign size={24} />} trend="Top performing" color="from-amber-500 to-orange-600" delay={0.5} />
         <StatCard title="Unpaid Balance" value={`₹${data.totalPendingEarnings}`} icon={<TrendingUp size={24} />} trend="Action required" color="from-rose-600 to-pink-800" delay={0.6} />
       </div>
+
+      {/* Upcoming Demos (Next 7 Days) */}
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65 }} className="mb-8">
+        <Card className="bg-white dark:bg-[#111827] border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white rounded-[2rem] overflow-hidden shadow-sm dark:shadow-2xl">
+          <CardHeader className="p-6 md:p-8 border-b border-slate-100 dark:border-slate-800 flex flex-row flex-wrap items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-2xl font-black flex items-center gap-3">
+                <Calendar className="text-blue-500" />
+                Upcoming Demos (Next 7 Days)
+                <Badge className="bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 font-bold">
+                  {(data.upcomingDemos || []).length} Scheduled
+                </Badge>
+              </CardTitle>
+              <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
+                Confirmed and pending demo sessions scheduled within the next 7 days
+              </p>
+            </div>
+            <Link href="/admin/democlass-student">
+              <Button variant="ghost" className="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 font-bold">
+                View All Demos
+              </Button>
+            </Link>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+              {(data.upcomingDemos || []).map((demo) => {
+                const studentDisplayName = demo.studentName || demo.studentId?.fullName || "Student";
+                const studentEmail = demo.studentId?.email || "";
+                const relative = getRelativeDemoBadge(demo.bookingDateAndTime);
+                const demoDate = new Date(demo.bookingDateAndTime);
+
+                return (
+                  <div key={demo._id} className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                    <div className="flex items-start sm:items-center gap-4">
+                      <Avatar className="h-12 w-12 border-2 border-slate-200 dark:border-slate-700 shrink-0">
+                        <AvatarImage src={demo.studentId?.profileImage} />
+                        <AvatarFallback className="bg-indigo-600 text-white font-bold">
+                          {studentDisplayName.charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="font-bold text-base md:text-lg text-slate-900 dark:text-white">
+                            {studentDisplayName}
+                          </h4>
+                          <Badge
+                            className={`text-[10px] font-bold uppercase border-0 ${
+                              relative.tone === 'today'
+                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                : relative.tone === 'soon'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                : 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+                            }`}
+                          >
+                            {relative.label}
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className={`text-[10px] uppercase font-bold ${
+                              demo.status === 'confirmed'
+                                ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
+                                : 'border-amber-500/40 text-amber-600 dark:text-amber-400 bg-amber-500/10'
+                            }`}
+                          >
+                            {demo.status}
+                          </Badge>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-300">
+                            <Clock className="h-3.5 w-3.5 text-blue-500" />
+                            {demoDate.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} at{' '}
+                            {demoDate.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                            {demo.timeZone ? ` (${demo.timeZone})` : ''}
+                          </span>
+                          <span>•</span>
+                          <span>{demo.subject} (Grade {demo.grade})</span>
+                          {demo.teacherId?.fullName ? (
+                            <>
+                              <span>•</span>
+                              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                                Tutor: {demo.teacherId.fullName}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>•</span>
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                Tutor Unassigned
+                              </span>
+                            </>
+                          )}
+                          {studentEmail && (
+                            <>
+                              <span>•</span>
+                              <span>{studentEmail}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                      {demo.joinLink && (
+                        <Button
+                          asChild
+                          size="sm"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-full px-4 font-bold"
+                        >
+                          <a href={demo.joinLink} target="_blank" rel="noopener noreferrer">
+                            <Video className="h-3.5 w-3.5 mr-1.5" />
+                            Join
+                          </a>
+                        </Button>
+                      )}
+                      <Link href={`/admin/democlass-student/${demo._id}`}>
+                        <IconButton className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-blue-600 hover:text-white transition-all">
+                          <ArrowUpRight size={20} />
+                        </IconButton>
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {(data.upcomingDemos || []).length === 0 && (
+                <div className="p-12 text-center text-slate-400 dark:text-slate-500 flex flex-col items-center">
+                  <Calendar size={40} className="mb-3 opacity-25" />
+                  <p className="font-medium">No upcoming demos scheduled in the next 7 days.</p>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
 
       <div className="grid gap-8 grid-cols-1 xl:grid-cols-3">
         {/* Recent Demos List - Premium Version */}

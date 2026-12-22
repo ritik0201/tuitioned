@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, FormEvent, use } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState, FormEvent, useMemo } from "react";
+import { useParams } from "next/navigation";
 import {
   Typography,
   Card,
@@ -18,11 +18,13 @@ import {
   DialogActions,
   TextField,
   IconButton,
-  Input,
+  Chip,
+  Collapse,
 } from "@mui/material";
-import { Download } from "lucide-react";
+import { Download, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import CourseMessageModal from "@/components/CourseMessageModal";
+import { groupCompletedClassesByMonth, formatHoursFromMinutes } from "@/lib/monthlyLogs";
 import Link from "next/link";
 import {
   User,
@@ -89,6 +91,20 @@ export default function CourseDetailsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
   const [completedAt, setCompletedAt] = useState(new Date().toISOString().split('T')[0]);
+  const [expandedMonths, setExpandedMonths] = useState<Record<string, boolean>>({});
+
+  const toggleMonth = (monthKey: string) => {
+    setExpandedMonths((prev) => ({ ...prev, [monthKey]: !prev[monthKey] }));
+  };
+
+  const monthlySummary = useMemo(
+    () =>
+      groupCompletedClassesByMonth(
+        data?.completedClasses || [],
+        data?.course?.teacherPerClassPrice || 0
+      ),
+    [data?.completedClasses, data?.course?.teacherPerClassPrice]
+  );
 
   // Fetch data
   const fetchCourseDetails = async () => {
@@ -196,8 +212,112 @@ export default function CourseDetailsPage() {
     );
   }
 
-  const { course, completedClasses } = data;
-  const teacherEarning = (course.noOfclassTeacher || 0) * (course.teacherPerClassPrice || 0);
+  const { course } = data;
+  const { currentMonth, previousMonths } = monthlySummary;
+
+  const renderTimelineList = (classes: CompletedClass[]) => (
+    <Box
+      sx={{
+        position: "relative",
+        pl: 2,
+        "::before": {
+          content: '""',
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: "20px",
+          width: "2px",
+          bgcolor: "divider",
+        },
+      }}
+    >
+      {classes.map((c, index) => (
+        <Box
+          key={c._id}
+          sx={{
+            display: "flex",
+            gap: 2,
+            mb: index === classes.length - 1 ? 0 : 3,
+            position: "relative",
+          }}
+        >
+          <Box
+            sx={{
+              position: "absolute",
+              top: "5px",
+              left: "-8px",
+              width: "18px",
+              height: "18px",
+              borderRadius: "50%",
+              bgcolor: "primary.main",
+              border: "3px solid",
+              borderColor: "background.paper",
+              zIndex: 1,
+            }}
+          />
+          <Box sx={{ pl: 3, flex: 1 }}>
+            <Typography variant="subtitle1" fontWeight={600}>
+              {c.topic}
+            </Typography>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 2,
+                color: "text.secondary",
+                mt: 0.5,
+              }}
+            >
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.5,
+                }}
+              >
+                <Calendar size={14} />
+                <Typography variant="caption">
+                  {new Date(c.completedAt).toLocaleDateString()}
+                </Typography>
+              </Box>
+              {Boolean(c.duration) && (
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 0.5,
+                  }}
+                >
+                  <Clock size={14} />
+                  <Typography variant="caption">
+                    {((c.duration || 0) / 60).toFixed(1).replace(/\.0$/, '')} hours
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+            {c.homeworkFile && (
+              <Button
+                variant="text"
+                size="small"
+                startIcon={<Download size={16} />}
+                href={c.homeworkFile}
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                sx={{
+                  mt: 1,
+                  p: 0.5,
+                  color: 'primary.light',
+                }}
+              >
+                View Homework
+              </Button>
+            )}
+          </Box>
+        </Box>
+      ))}
+    </Box>
+  );
 
 
   return (
@@ -375,16 +495,82 @@ export default function CourseDetailsPage() {
             <Card variant="outlined" sx={{ borderRadius: 3 }}>
               <CardHeader title="Payment Status" />
               <Divider />
-              <CardContent sx={{ textAlign: "center" }}>
-                <Typography
-                  variant="h4"
-                  component="p"
-                  fontWeight={700}
-                  color="secondary"
+              <CardContent sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <Box
+                  sx={{
+                    textAlign: "center",
+                    p: 2,
+                    borderRadius: 2,
+                    bgcolor: "action.hover",
+                  }}
                 >
-                  ₹{teacherEarning.toFixed(2)}
-                </Typography>
-                <Typography variant="body1" color="text.secondary">Pending Payment</Typography>
+                  <Chip
+                    label={`Current Month · ${currentMonth.monthLabel}`}
+                    size="small"
+                    color="secondary"
+                    variant="outlined"
+                    sx={{ mb: 1, fontWeight: 700 }}
+                  />
+                  <Typography
+                    variant="h4"
+                    component="p"
+                    fontWeight={700}
+                    color="secondary"
+                  >
+                    ₹{currentMonth.payment.toFixed(2)}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    Pending Payment ({currentMonth.classCount}{" "}
+                    {currentMonth.classCount === 1 ? "class" : "classes"})
+                  </Typography>
+                </Box>
+
+                {previousMonths.length > 0 && (
+                  <Box>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        display: "block",
+                        fontWeight: 800,
+                        color: "text.secondary",
+                        textTransform: "uppercase",
+                        letterSpacing: 0.6,
+                        mb: 1,
+                      }}
+                    >
+                      Previous Months Log
+                    </Typography>
+                    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                      {previousMonths.map((m) => (
+                        <Box
+                          key={m.monthKey}
+                          sx={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            px: 1.5,
+                            py: 1,
+                            borderRadius: 1.5,
+                            border: "1px solid",
+                            borderColor: "divider",
+                          }}
+                        >
+                          <Box>
+                            <Typography variant="body2" fontWeight={700}>
+                              {m.monthLabel}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {m.classCount} {m.classCount === 1 ? "class" : "classes"} taken
+                            </Typography>
+                          </Box>
+                          <Typography variant="subtitle2" fontWeight={700} color="text.primary">
+                            ₹{m.payment.toFixed(2)}
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Box>
+                  </Box>
+                )}
               </CardContent>
             </Card>
           </Box>
@@ -395,116 +581,132 @@ export default function CourseDetailsPage() {
           <Card variant="outlined" sx={{ borderRadius: 3 }}>
             <CardHeader title="Completed Class History" />
             <Divider />
-            <CardContent>
-              {completedClasses.length > 0 ? (
+            <CardContent sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+              {/* Current Month - Always Open */}
+              <Box
+                sx={{
+                  border: "1px solid",
+                  borderColor: "primary.main",
+                  borderRadius: 2.5,
+                  overflow: "hidden",
+                }}
+              >
                 <Box
                   sx={{
-                    position: "relative",
-                    pl: 2,
-                    "::before": {
-                      content: '""',
-                      position: "absolute",
-                      top: 0,
-                      bottom: 0,
-                      left: "20px",
-                      width: "2px",
-                      bgcolor: "divider",
-                    },
+                    px: 2.5,
+                    py: 1.5,
+                    bgcolor: "action.hover",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 1,
+                    borderBottom: "1px solid",
+                    borderColor: "divider",
                   }}
                 >
-                  {completedClasses.map((c, index) => (
-                    <Box
-                      key={c._id}
-                      sx={{
-                        display: "flex",
-                        gap: 2,
-                        mb:
-                          index === completedClasses.length - 1 ? 0 : 3,
-                        position: "relative",
-                      }}
-                    >
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <Typography variant="subtitle1" fontWeight={700}>
+                      {currentMonth.monthLabel}
+                    </Typography>
+                    <Chip
+                      label="Current Month"
+                      size="small"
+                      color="primary"
+                      sx={{ height: 22, fontWeight: 700 }}
+                    />
+                  </Box>
+                  <Typography variant="caption" fontWeight={700} color="text.secondary">
+                    {currentMonth.classCount} {currentMonth.classCount === 1 ? "class" : "classes"}
+                    {currentMonth.totalMinutes > 0
+                      ? ` · ${formatHoursFromMinutes(currentMonth.totalMinutes)}`
+                      : ""}
+                  </Typography>
+                </Box>
+                <Box sx={{ p: 2.5 }}>
+                  {currentMonth.classes.length > 0 ? (
+                    renderTimelineList(currentMonth.classes)
+                  ) : (
+                    <Alert severity="info" variant="outlined">
+                      No classes have been marked as complete in {currentMonth.monthLabel} yet.
+                    </Alert>
+                  )}
+                </Box>
+              </Box>
+
+              {/* Previous Months - Collapsible Dropdowns */}
+              {previousMonths.length > 0 && (
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 800,
+                      color: "text.secondary",
+                      textTransform: "uppercase",
+                      letterSpacing: 0.6,
+                    }}
+                  >
+                    Previous Months
+                  </Typography>
+                  {previousMonths.map((month) => {
+                    const isOpen = !!expandedMonths[month.monthKey];
+                    return (
                       <Box
+                        key={month.monthKey}
                         sx={{
-                          position: "absolute",
-                          top: "5px",
-                          left: "-8px",
-                          width: "18px",
-                          height: "18px",
-                          borderRadius: "50%",
-                          bgcolor: "primary.main",
-                          border: "3px solid",
-                          borderColor: "background.paper",
-                          zIndex: 1,
+                          border: "1px solid",
+                          borderColor: "divider",
+                          borderRadius: 2,
+                          overflow: "hidden",
                         }}
-                      />
-                      <Box sx={{ pl: 3, flex: 1 }}>
-                        <Typography variant="subtitle1" fontWeight={600}>
-                          {c.topic}
-                        </Typography>
+                      >
                         <Box
+                          component="button"
+                          type="button"
+                          onClick={() => toggleMonth(month.monthKey)}
                           sx={{
+                            width: "100%",
+                            px: 2.5,
+                            py: 1.5,
                             display: "flex",
                             alignItems: "center",
-                            gap: 2,
-                            color: "text.secondary",
-                            mt: 0.5,
+                            justifyContent: "space-between",
+                            bgcolor: isOpen ? "action.selected" : "action.hover",
+                            border: "none",
+                            cursor: "pointer",
+                            textAlign: "left",
+                            color: "text.primary",
+                            "&:hover": { bgcolor: "action.selected" },
                           }}
                         >
-                          <Box
-                            sx={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 0.5,
-                            }}
-                          >
-                            <Calendar size={14} />
-                            <Typography variant="caption">
-                              {new Date(c.completedAt).toLocaleDateString()}
+                          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                            {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                            <Typography variant="subtitle2" fontWeight={700}>
+                              {month.monthLabel}
                             </Typography>
                           </Box>
-                          {c.duration && (
-                            <Box
-                              sx={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 0.5,
-                              }}
-                            >
-                              <Clock size={14} />
-                              <Typography variant="caption">
-                                {(c.duration ? c.duration / 60 : 0).toFixed(1).replace(/\.0$/, '')} hours
+                          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                            <Chip
+                              label={`${month.classCount} ${month.classCount === 1 ? "class" : "classes"}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ height: 22, fontWeight: 700 }}
+                            />
+                            {month.totalMinutes > 0 && (
+                              <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                                {formatHoursFromMinutes(month.totalMinutes)}
                               </Typography>
-                            </Box>
-                          )}
+                            )}
+                          </Box>
                         </Box>
-                        {c.homeworkFile && (
-                          <Button
-                            variant="text"
-                            size="small"
-                            startIcon={<Download size={16} />}
-                            href={c.homeworkFile}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download
-                            sx={{
-                              mt: 1,
-                              p: 0.5,
-                              color: 'primary.light'
-                            }}
-                          >View Homework</Button>
-                        )}
+                        <Collapse in={isOpen} unmountOnExit>
+                          <Divider />
+                          <Box sx={{ p: 2.5 }}>{renderTimelineList(month.classes)}</Box>
+                        </Collapse>
                       </Box>
-                    </Box>
-                  ))}
+                    );
+                  })}
                 </Box>
-              ) : (
-                <Alert
-                  severity="info"
-                  variant="outlined"
-                  sx={{ mt: 2 }}
-                >
-                  No classes have been marked as complete yet.
-                </Alert>
               )}
             </CardContent>
           </Card>
