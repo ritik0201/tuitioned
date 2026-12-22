@@ -198,39 +198,39 @@ export default function DemoClassStudentTable() {
           <div className="flex items-center gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl hover:bg-white/10"><MoreHorizontal size={18} /></Button>
+                <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl hover:bg-slate-100 dark:hover:bg-white/10"><MoreHorizontal size={18} /></Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60 bg-[#111827] border-white/10 text-white rounded-2xl shadow-2xl p-2">
-                <DropdownMenuLabel className="text-[10px] uppercase tracking-widest text-gray-500 font-black px-3 py-2">Lifecycle</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-60 bg-white dark:bg-[#111827] border-slate-200 dark:border-white/10 text-slate-900 dark:text-white rounded-2xl shadow-2xl p-2">
+                <DropdownMenuLabel className="text-[10px] uppercase tracking-widest text-slate-400 dark:text-gray-500 font-black px-3 py-2">Lifecycle</DropdownMenuLabel>
                 {booking.status === 'pending' && (
-                  <DropdownMenuItem onClick={() => handleStatusUpdate(booking._id, 'confirmed')} className="rounded-xl focus:bg-emerald-500/10 focus:text-emerald-400 cursor-pointer py-2.5">
+                  <DropdownMenuItem onClick={() => handleStatusUpdate(booking._id, 'confirmed')} className="rounded-xl focus:bg-emerald-500/10 focus:text-emerald-600 dark:focus:text-emerald-400 cursor-pointer py-2.5">
                     <CheckCircle2 size={16} className="mr-3" /> Confirm Session
                   </DropdownMenuItem>
                 )}
                 {booking.status === 'confirmed' && (
-                  <DropdownMenuItem onClick={() => handleStatusUpdate(booking._id, 'completed')} className="rounded-xl focus:bg-blue-500/10 focus:text-blue-400 cursor-pointer py-2.5">
+                  <DropdownMenuItem onClick={() => handleStatusUpdate(booking._id, 'completed')} className="rounded-xl focus:bg-blue-500/10 focus:text-blue-600 dark:focus:text-blue-400 cursor-pointer py-2.5">
                     <ExternalLink size={16} className="mr-3" /> Mark Completed
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onClick={() => handleStatusUpdate(booking._id, 'cancelled')} className="rounded-xl focus:bg-rose-500/10 focus:text-rose-400 cursor-pointer py-2.5">
+                <DropdownMenuItem onClick={() => handleStatusUpdate(booking._id, 'cancelled')} className="rounded-xl focus:bg-rose-500/10 focus:text-rose-600 dark:focus:text-rose-400 cursor-pointer py-2.5">
                   <XCircle size={16} className="mr-3" /> Cancel Session
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-white/5 my-1" />
+                <DropdownMenuSeparator className="bg-slate-200 dark:bg-white/5 my-1" />
                 <DropdownMenuItem 
                   onClick={() => {
                     setSelectedBookingForNewDemo(booking);
                     setIsAddDemoModalOpen(true);
                   }} 
-                  className="rounded-xl focus:bg-indigo-500/20 focus:text-indigo-300 text-indigo-400 hover:text-indigo-300 cursor-pointer py-2.5 font-semibold"
+                  className="rounded-xl focus:bg-indigo-500/15 focus:text-indigo-600 dark:focus:text-indigo-300 text-indigo-600 dark:text-indigo-400 cursor-pointer py-2.5 font-semibold"
                 >
-                  <CalendarPlus size={16} className="mr-3 text-indigo-400" /> Add Another Demo Class
+                  <CalendarPlus size={16} className="mr-3 text-indigo-500 dark:text-indigo-400" /> Add Another Demo Class
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => router.push(`/admin/democlass-student/${booking._id}`)} className="rounded-xl focus:bg-white/5 focus:text-indigo-400 cursor-pointer py-2.5">
+                <DropdownMenuItem onClick={() => router.push(`/admin/democlass-student/${booking._id}`)} className="rounded-xl focus:bg-slate-100 dark:focus:bg-white/5 focus:text-indigo-600 dark:focus:text-indigo-400 cursor-pointer py-2.5">
                   <Eye size={16} className="mr-3" /> Details
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-white/5 my-1" />
-                <DropdownMenuItem onClick={() => handleDelete(booking._id)} className="rounded-xl text-red-500 focus:bg-red-500/10 focus:text-red-500 cursor-pointer py-2.5">
-                  <Trash2 size={16} className="mr-3" /> Purge Record
+                <DropdownMenuSeparator className="bg-slate-200 dark:bg-white/5 my-1" />
+                <DropdownMenuItem onClick={() => handleDelete(booking._id)} className="rounded-xl text-red-600 dark:text-red-500 focus:bg-red-500/10 focus:text-red-600 dark:focus:text-red-500 cursor-pointer py-2.5">
+                  <Trash2 size={16} className="mr-3" /> Delete Demo Class
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

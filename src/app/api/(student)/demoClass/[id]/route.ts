@@ -62,7 +62,7 @@ export async function GET(
 
     // Authorization check:
     // Allow if the user is an admin OR if the user is the student who booked the demo.
-    const isOwner = demoClass.studentId._id.toString() === session.user.id;
+    const isOwner = demoClass.studentId?._id?.toString() === session.user.id;
     const isAdmin = session.user.role === 'admin';
 
     if (!isOwner && !isAdmin) {

@@ -4,6 +4,132 @@ export interface TimezoneOption {
   shortCode: string;
 }
 
+const SHORT_TZ_TO_IANA: Record<string, string> = {
+  IST: "Asia/Kolkata",
+  UTC: "UTC",
+  EST: "America/New_York",
+  EDT: "America/New_York",
+  CST: "America/Chicago",
+  CDT: "America/Chicago",
+  MST: "America/Denver",
+  MDT: "America/Denver",
+  PST: "America/Los_Angeles",
+  PDT: "America/Los_Angeles",
+  GMT: "Europe/London",
+  BST: "Europe/London",
+  CET: "Europe/Paris",
+  CEST: "Europe/Paris",
+  GST: "Asia/Dubai",
+  SGT: "Asia/Singapore",
+  JST: "Asia/Tokyo",
+  AEST: "Australia/Sydney",
+  AEDT: "Australia/Sydney",
+  NZST: "Pacific/Auckland",
+  NZDT: "Pacific/Auckland",
+};
+
+/**
+ * Normalizes a timezone string (including short codes like "IST") into a valid IANA timezone.
+ */
+export function normalizeIanaTimezone(tz?: string): string {
+  const fallback =
+    (typeof Intl !== "undefined" && Intl.DateTimeFormat().resolvedOptions().timeZone) ||
+    "Asia/Kolkata";
+
+  if (!tz || !tz.trim()) return fallback;
+  const cleaned = tz.trim();
+  const mapped = SHORT_TZ_TO_IANA[cleaned.toUpperCase()] || cleaned;
+
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: mapped });
+    return mapped;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Formats a Date/ISO timestamp into YYYY-MM-DD and HH:mm in the specified IANA timezone.
+ */
+export function formatDateAndTimeInZone(
+  dateInput: Date | string,
+  timeZone?: string
+): { date: string; time: string } {
+  const parsed = new Date(dateInput);
+  if (isNaN(parsed.getTime())) {
+    return { date: "", time: "" };
+  }
+
+  const zone = normalizeIanaTimezone(timeZone);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(parsed);
+
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || "00";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${hour}:${get("minute")}`,
+  };
+}
+
+/**
+ * Converts a naive date/time string ("YYYY-MM-DDTHH:mm") interpreted in the given IANA timezone
+ * into an exact UTC Date instance. If the input already has an explicit offset or Z, parses directly.
+ */
+export function zonedDateTimeToUtc(dateTimeStr: string, timeZone?: string): Date | null {
+  const trimmed = dateTimeStr.trim();
+  if (!trimmed) return null;
+
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!match) {
+    const parsed = new Date(trimmed);
+    return isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4] ?? 0);
+  const minute = Number(match[5] ?? 0);
+  const second = Number(match[6] ?? 0);
+
+  const zone = normalizeIanaTimezone(timeZone);
+  const utcGuess = Date.UTC(year, month - 1, day, hour, minute, second);
+
+  const getOffsetMs = (ts: number): number => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(ts));
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+    const h = get("hour") === 24 ? 0 : get("hour");
+    const zonedAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), h, get("minute"), get("second"));
+    return zonedAsUtc - ts;
+  };
+
+  const offset1 = getOffsetMs(utcGuess);
+  const offset2 = getOffsetMs(utcGuess - offset1);
+  return new Date(utcGuess - offset2);
+}
+
 export const COMMON_TIMEZONES: TimezoneOption[] = [
   { value: "Asia/Kolkata", label: "IST - India Standard Time (Asia/Kolkata)", shortCode: "IST" },
   { value: "UTC", label: "UTC - Coordinated Universal Time", shortCode: "UTC" },

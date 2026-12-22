@@ -5,6 +5,7 @@ import User from '@/models/User';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import nodemailer from 'nodemailer';
+import { zonedDateTimeToUtc } from '@/lib/timezone';
 
 export async function GET(request: Request) {
   try {
@@ -404,15 +405,26 @@ export async function PUT(request: Request) {
         updateData.teacherId = teacherId;
       }
     }
-    if (joinLink) updateData.joinLink = joinLink;
-    if (bookingDateAndTime) updateData.bookingDateAndTime = bookingDateAndTime;
+    if (joinLink !== undefined) updateData.joinLink = joinLink;
+    if (bookingDateAndTime) {
+      const parsedDate = zonedDateTimeToUtc(String(bookingDateAndTime), timeZone);
+      if (!parsedDate || isNaN(parsedDate.getTime())) {
+        return NextResponse.json(
+          { success: false, message: 'Invalid demo date or time.' },
+          { status: 400 }
+        );
+      }
+      updateData.bookingDateAndTime = parsedDate;
+    }
     if (timeZone) updateData.timeZone = timeZone;
 
     const updatedDemoClass = await DemoClass.findByIdAndUpdate(
       id,
       updateData,
       { new: true }
-    );
+    )
+      .populate({ path: 'studentId', model: User, select: '_id fullName email mobile' })
+      .populate({ path: 'teacherId', model: User, select: '_id fullName email' });
 
     if (!updatedDemoClass) {
       return NextResponse.json({ success: false, message: 'Demo Class not found.' }, { status: 404 });
