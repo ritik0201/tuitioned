@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date();
+    const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
     const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
 
     // 1. Fetch key metrics in parallel
@@ -42,8 +43,8 @@ export async function GET(request: NextRequest) {
         })
         .lean(),
       DemoClass.find({
-        status: { $in: ['pending', 'confirmed'] },
-        bookingDateAndTime: { $gte: now, $lte: sevenDaysLater },
+        status: { $in: ['pending', 'confirmed', 'completed'] },
+        bookingDateAndTime: { $gte: twoDaysAgo, $lte: sevenDaysLater },
       })
         .sort({ bookingDateAndTime: 1 })
         .populate({
