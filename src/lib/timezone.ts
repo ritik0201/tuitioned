@@ -130,6 +130,126 @@ export function zonedDateTimeToUtc(dateTimeStr: string, timeZone?: string): Date
   return new Date(utcGuess - offset2);
 }
 
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+/**
+ * Parses common 12-hour ("08:30 PM", "5:15am") or 24-hour ("20:30") time strings.
+ */
+export function parseTimeStringTo24Hour(
+  timeStr: string
+): { hour: number; minute: number } | null {
+  const trimmed = timeStr.trim();
+  if (!trimmed) return null;
+
+  const match12 = trimmed.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (match12) {
+    let hour = Number(match12[1]);
+    const minute = Number(match12[2] ?? 0);
+    const meridian = match12[3].toUpperCase();
+    if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+    if (meridian === "AM") {
+      if (hour === 12) hour = 0;
+    } else {
+      if (hour !== 12) hour += 12;
+    }
+    return { hour, minute };
+  }
+
+  const match24 = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (match24) {
+    const hour = Number(match24[1]);
+    const minute = Number(match24[2]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return { hour, minute };
+  }
+
+  return null;
+}
+
+/**
+ * Converts a student's recurring weekday + time from studentTimeZone into IST (Asia/Kolkata).
+ * Handles day rollovers across midnight and current DST offsets cleanly.
+ */
+export function convertWeekdayAndTimeToIST(
+  studentDay: string | undefined,
+  studentTime: string | undefined,
+  studentTimeZone: string
+): { teacherDay: string; teacherTime: string } | null {
+  const parsedTime = studentTime ? parseTimeStringTo24Hour(studentTime) : null;
+  if (!parsedTime) return null;
+
+  const sourceZone = normalizeIanaTimezone(studentTimeZone);
+  const now = new Date();
+
+  const todayParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: sourceZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "long",
+  }).formatToParts(now);
+
+  const getPart = (t: string) => todayParts.find((p) => p.type === t)?.value || "";
+  const todayYear = Number(getPart("year"));
+  const todayMonth = Number(getPart("month"));
+  const todayDate = Number(getPart("day"));
+  const todayWeekday = getPart("weekday");
+
+  let dayDelta = 0;
+  const normalizedDay = (studentDay || "").trim();
+  const targetDayIdx = WEEKDAY_NAMES.findIndex(
+    (d) => d.toLowerCase() === normalizedDay.toLowerCase()
+  );
+  const todayWeekdayIdx = WEEKDAY_NAMES.findIndex(
+    (d) => d.toLowerCase() === todayWeekday.toLowerCase()
+  );
+
+  if (targetDayIdx !== -1 && todayWeekdayIdx !== -1) {
+    dayDelta = targetDayIdx - todayWeekdayIdx;
+  }
+
+  const refDate = new Date(Date.UTC(todayYear, todayMonth - 1, todayDate + dayDelta));
+  const y = refDate.getUTCFullYear();
+  const m = String(refDate.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(refDate.getUTCDate()).padStart(2, "0");
+  const hh = String(parsedTime.hour).padStart(2, "0");
+  const mm = String(parsedTime.minute).padStart(2, "0");
+
+  const utcDate = zonedDateTimeToUtc(`${y}-${m}-${d}T${hh}:${mm}`, sourceZone);
+  if (!utcDate) return null;
+
+  const istParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    weekday: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(utcDate);
+
+  const getIst = (t: string) => istParts.find((p) => p.type === t)?.value || "";
+  const istHour24Raw = Number(getIst("hour"));
+  const istHour24 = istHour24Raw === 24 ? 0 : istHour24Raw;
+  const istMinute = getIst("minute").padStart(2, "0");
+  const istWeekday = getIst("weekday");
+
+  const meridian = istHour24 >= 12 ? "PM" : "AM";
+  const hour12 = istHour24 % 12 === 0 ? 12 : istHour24 % 12;
+  const formattedTime = `${String(hour12).padStart(2, "0")}:${istMinute} ${meridian}`;
+
+  return {
+    teacherDay: normalizedDay ? istWeekday : "",
+    teacherTime: formattedTime,
+  };
+}
+
 export const COMMON_TIMEZONES: TimezoneOption[] = [
   { value: "Asia/Kolkata", label: "IST - India Standard Time (Asia/Kolkata)", shortCode: "IST" },
   { value: "UTC", label: "UTC - Coordinated Universal Time", shortCode: "UTC" },

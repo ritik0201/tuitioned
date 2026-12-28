@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { CourseDetails } from "@/types/admin";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
+import { convertWeekdayAndTimeToIST, getTimezoneSelectOptions } from "@/lib/timezone";
 import { toast } from "sonner";
 
 interface Teacher {
@@ -51,6 +52,7 @@ interface ScheduleRow {
   teacherSchedule: string;
   isCustomStudentTime?: boolean;
   isCustomTeacherTime?: boolean;
+  isTeacherManual?: boolean;
 }
 
 interface AdminCourseEditModalProps {
@@ -63,14 +65,14 @@ interface AdminCourseEditModalProps {
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const TIME_OPTIONS = [
-  "07:00 AM", "07:30 AM", "08:00 AM", "08:30 AM",
-  "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM",
-  "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM",
-  "01:00 PM", "01:30 PM", "02:00 PM", "02:30 PM",
-  "03:00 PM", "03:30 PM", "04:00 PM", "04:30 PM",
-  "05:00 PM", "05:30 PM", "06:00 PM", "06:30 PM",
-  "07:00 PM", "07:30 PM", "08:00 PM", "08:30 PM",
-  "09:00 PM", "09:30 PM", "10:00 PM",
+  "06:00 AM", "06:30 AM", "07:00 AM", "07:30 AM", "08:00 AM", "08:30 AM",
+  "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
+  "12:00 PM", "12:30 PM", "01:00 PM", "01:30 PM", "02:00 PM", "02:30 PM",
+  "03:00 PM", "03:30 PM", "04:00 PM", "04:30 PM", "05:00 PM", "05:30 PM",
+  "06:00 PM", "06:30 PM", "07:00 PM", "07:30 PM", "08:00 PM", "08:30 PM",
+  "09:00 PM", "09:30 PM", "10:00 PM", "10:30 PM", "11:00 PM", "11:30 PM",
+  "12:00 AM", "12:30 AM", "01:00 AM", "01:30 AM", "02:00 AM", "02:30 AM",
+  "03:00 AM", "03:30 AM", "04:00 AM", "04:30 AM", "05:00 AM", "05:30 AM",
 ];
 
 const modalStyle = {
@@ -207,6 +209,7 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
             teacherSchedule: s.teacherSchedule || formatSlotSchedule(tTime, tDay),
             isCustomStudentTime: Boolean(sTime && !TIME_OPTIONS.includes(sTime)),
             isCustomTeacherTime: Boolean(tTime && !TIME_OPTIONS.includes(tTime)),
+            isTeacherManual: Boolean(tDay || tTime),
           };
         });
         setSchedules(parsedRows);
@@ -221,6 +224,7 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
           teacherSchedule: formatSlotSchedule(course.teacherClassTime || course.classTime, d),
           isCustomStudentTime: false,
           isCustomTeacherTime: false,
+          isTeacherManual: Boolean(course.teacherClassTime || course.classTime),
         }));
         setSchedules(generated);
       } else {
@@ -234,11 +238,46 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
             teacherSchedule: "",
             isCustomStudentTime: false,
             isCustomTeacherTime: false,
+            isTeacherManual: false,
           },
         ]);
       }
     }
   }, [course]);
+
+  const [studentTimeZone, setStudentTimeZone] = useState<string>("Asia/Kolkata");
+  const timeZoneOptions = React.useMemo(() => getTimezoneSelectOptions(), []);
+
+  const applyAutoIstToRow = (row: ScheduleRow, tz: string): ScheduleRow => {
+    if (row.isTeacherManual) return row;
+    const converted = convertWeekdayAndTimeToIST(row.studentDay, row.studentTime, tz);
+    if (!converted) {
+      if (!row.studentTime) {
+        const syncedDay = row.studentDay || "";
+        return {
+          ...row,
+          teacherDay: syncedDay,
+          teacherSchedule: formatSlotSchedule(row.teacherTime, syncedDay),
+        };
+      }
+      return row;
+    }
+    const nextTeacherDay = converted.teacherDay;
+    const nextTeacherTime = converted.teacherTime;
+    return {
+      ...row,
+      teacherDay: nextTeacherDay,
+      teacherTime: nextTeacherTime,
+      isCustomTeacherTime: !TIME_OPTIONS.includes(nextTeacherTime),
+      teacherSchedule: formatSlotSchedule(nextTeacherTime, nextTeacherDay),
+    };
+  };
+
+  const handleStudentTimeZoneChange = (newTz: string) => {
+    const resolvedTz = newTz || "Asia/Kolkata";
+    setStudentTimeZone(resolvedTz);
+    setSchedules((prev) => prev.map((row) => applyAutoIstToRow(row, resolvedTz)));
+  };
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | { name?: string; value: unknown }>
@@ -259,11 +298,14 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
       const updated = [...prev];
       const cur = updated[index];
       const newSchedule = formatSlotSchedule(cur.studentTime, day);
-      updated[index] = {
-        ...cur,
-        studentDay: day,
-        studentSchedule: newSchedule,
-      };
+      updated[index] = applyAutoIstToRow(
+        {
+          ...cur,
+          studentDay: day,
+          studentSchedule: newSchedule,
+        },
+        studentTimeZone
+      );
       return updated;
     });
   };
@@ -273,17 +315,23 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
       const updated = [...prev];
       const cur = updated[index];
       if (timeVal === "custom") {
-        updated[index] = {
-          ...cur,
-          isCustomStudentTime: true,
-        };
+        updated[index] = applyAutoIstToRow(
+          {
+            ...cur,
+            isCustomStudentTime: true,
+          },
+          studentTimeZone
+        );
       } else {
-        updated[index] = {
-          ...cur,
-          isCustomStudentTime: false,
-          studentTime: timeVal,
-          studentSchedule: formatSlotSchedule(timeVal, cur.studentDay),
-        };
+        updated[index] = applyAutoIstToRow(
+          {
+            ...cur,
+            isCustomStudentTime: false,
+            studentTime: timeVal,
+            studentSchedule: formatSlotSchedule(timeVal, cur.studentDay),
+          },
+          studentTimeZone
+        );
       }
       return updated;
     });
@@ -293,11 +341,14 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
     setSchedules((prev) => {
       const updated = [...prev];
       const cur = updated[index];
-      updated[index] = {
-        ...cur,
-        studentTime: val,
-        studentSchedule: formatSlotSchedule(val, cur.studentDay),
-      };
+      updated[index] = applyAutoIstToRow(
+        {
+          ...cur,
+          studentTime: val,
+          studentSchedule: formatSlotSchedule(val, cur.studentDay),
+        },
+        studentTimeZone
+      );
       return updated;
     });
   };
@@ -309,6 +360,7 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
       updated[index] = {
         ...cur,
         teacherDay: day,
+        isTeacherManual: true,
         teacherSchedule: formatSlotSchedule(cur.teacherTime, day),
       };
       return updated;
@@ -323,11 +375,13 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
         updated[index] = {
           ...cur,
           isCustomTeacherTime: true,
+          isTeacherManual: true,
         };
       } else {
         updated[index] = {
           ...cur,
           isCustomTeacherTime: false,
+          isTeacherManual: true,
           teacherTime: timeVal,
           teacherSchedule: formatSlotSchedule(timeVal, cur.teacherDay),
         };
@@ -343,10 +397,21 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
       updated[index] = {
         ...cur,
         teacherTime: val,
+        isTeacherManual: true,
         teacherSchedule: formatSlotSchedule(val, cur.teacherDay),
       };
       return updated;
     });
+  };
+
+  const syncSlotToAutoIst = (index: number) => {
+    setSchedules((prev) => {
+      const updated = [...prev];
+      const next = { ...updated[index], isTeacherManual: false };
+      updated[index] = applyAutoIstToRow(next, studentTimeZone);
+      return updated;
+    });
+    toast.success("Teacher timing converted to IST");
   };
 
   const copyStudentScheduleToTeacher = (index: number) => {
@@ -358,6 +423,7 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
         teacherDay: cur.studentDay || "",
         teacherTime: cur.studentTime || "",
         isCustomTeacherTime: cur.isCustomStudentTime,
+        isTeacherManual: true,
         teacherSchedule: formatSlotSchedule(cur.studentTime, cur.studentDay),
       };
       return updated;
@@ -616,6 +682,23 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
 
           {/* Multi-slot Schedule Rows */}
           <Box sx={{ mb: 2.5 }}>
+            <Box sx={{ mb: 2 }}>
+              <Autocomplete
+                options={timeZoneOptions}
+                getOptionLabel={(opt) => opt.label}
+                value={timeZoneOptions.find((t) => t.value === studentTimeZone) || null}
+                onChange={(_, val) => handleStudentTimeZoneChange(val?.value || "Asia/Kolkata")}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Student Time Zone (Auto-converts to Teacher IST)"
+                    size="small"
+                  />
+                )}
+                fullWidth
+              />
+            </Box>
+
             <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1.5 }}>
               <Typography variant="body2" fontWeight="700" sx={{ color: "text.primary" }}>
                 Class Timing Slots ({schedules.length})
@@ -650,6 +733,18 @@ const AdminCourseEditModal: React.FC<AdminCourseEditModalProps> = ({
                     </Typography>
 
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                      <Tooltip title="Convert student timing in selected timezone to Teacher IST" arrow>
+                        <Button
+                          type="button"
+                          variant="text"
+                          size="small"
+                          onClick={() => syncSlotToAutoIst(idx)}
+                          sx={{ textTransform: "none", fontSize: "0.72rem", color: "primary.main", fontWeight: 700, display: "flex", alignItems: "center", gap: 0.5 }}
+                        >
+                          <Clock size={12} /> Auto IST
+                        </Button>
+                      </Tooltip>
+
                       <Tooltip title="Copy student schedule to teacher schedule" arrow>
                         <Button
                           type="button"

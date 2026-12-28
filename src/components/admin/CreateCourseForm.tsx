@@ -25,7 +25,9 @@ import {
   Search,
   Plus,
   Trash2,
-  Copy
+  Copy,
+  Globe,
+  RotateCcw
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -37,6 +39,12 @@ import {
 } from "@/components/ui/select";
 import { motion, AnimatePresence } from 'framer-motion';
 import { SUPPORTED_CURRENCIES, getCurrencySymbol } from '@/lib/currency';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import {
+  convertWeekdayAndTimeToIST,
+  getTimezoneDisplay,
+  getTimezoneSelectOptions,
+} from '@/lib/timezone';
 
 export interface ScheduleItem {
   studentSchedule: string;
@@ -47,6 +55,7 @@ export interface ScheduleItem {
   teacherTime?: string;
   isCustomStudentTime?: boolean;
   isCustomTeacherTime?: boolean;
+  isTeacherManual?: boolean;
 }
 
 const DAY_OPTIONS = [
@@ -110,6 +119,7 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
   const [currentStep, setCurrentStep] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
+  const [studentTimeZone, setStudentTimeZone] = useState<string>('Asia/Kolkata');
   const [schedules, setSchedules] = useState<ScheduleItem[]>([
     {
       studentDay: '',
@@ -118,8 +128,10 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
       teacherDay: '',
       teacherTime: '',
       teacherSchedule: '',
+      isTeacherManual: false,
     }
   ]);
+  const timeZoneOptions = React.useMemo(() => getTimezoneSelectOptions(), []);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [isLoadingTeachers, setIsLoadingTeachers] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -201,16 +213,48 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
     return t || d || '';
   };
 
+  const applyAutoIstToSlot = (slot: ScheduleItem, tz: string): ScheduleItem => {
+    if (slot.isTeacherManual) return slot;
+    const converted = convertWeekdayAndTimeToIST(slot.studentDay, slot.studentTime, tz);
+    if (!converted) {
+      if (!slot.studentTime) {
+        const syncedDay = slot.studentDay || '';
+        return {
+          ...slot,
+          teacherDay: syncedDay,
+          teacherSchedule: formatSlotSchedule(slot.teacherTime, syncedDay),
+        };
+      }
+      return slot;
+    }
+    const nextTeacherDay = converted.teacherDay;
+    const nextTeacherTime = converted.teacherTime;
+    return {
+      ...slot,
+      teacherDay: nextTeacherDay,
+      teacherTime: nextTeacherTime,
+      isCustomTeacherTime: !TIME_OPTIONS.includes(nextTeacherTime),
+      teacherSchedule: formatSlotSchedule(nextTeacherTime, nextTeacherDay),
+    };
+  };
+
+  const handleStudentTimeZoneChange = (newTz: string) => {
+    const resolvedTz = newTz || 'Asia/Kolkata';
+    setStudentTimeZone(resolvedTz);
+    setSchedules((prev) => prev.map((slot) => applyAutoIstToSlot(slot, resolvedTz)));
+  };
+
   const handleStudentDayChange = (index: number, day: string) => {
     setSchedules((prev) => {
       const updated = [...prev];
       const current = updated[index];
       const newTime = current.studentTime || '';
-      updated[index] = {
+      const nextSlot: ScheduleItem = {
         ...current,
         studentDay: day,
         studentSchedule: formatSlotSchedule(newTime, day),
       };
+      updated[index] = applyAutoIstToSlot(nextSlot, studentTimeZone);
       return updated;
     });
   };
@@ -220,19 +264,21 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
       const updated = [...prev];
       const current = updated[index];
       if (timeValue === 'custom') {
-        updated[index] = {
+        const nextSlot: ScheduleItem = {
           ...current,
           isCustomStudentTime: true,
           studentTime: current.studentTime || '',
           studentSchedule: formatSlotSchedule(current.studentTime, current.studentDay),
         };
+        updated[index] = applyAutoIstToSlot(nextSlot, studentTimeZone);
       } else {
-        updated[index] = {
+        const nextSlot: ScheduleItem = {
           ...current,
           isCustomStudentTime: false,
           studentTime: timeValue,
           studentSchedule: formatSlotSchedule(timeValue, current.studentDay),
         };
+        updated[index] = applyAutoIstToSlot(nextSlot, studentTimeZone);
       }
       return updated;
     });
@@ -242,11 +288,12 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
     setSchedules((prev) => {
       const updated = [...prev];
       const current = updated[index];
-      updated[index] = {
+      const nextSlot: ScheduleItem = {
         ...current,
         studentTime: customVal,
         studentSchedule: formatSlotSchedule(customVal, current.studentDay),
       };
+      updated[index] = applyAutoIstToSlot(nextSlot, studentTimeZone);
       return updated;
     });
   };
@@ -259,6 +306,7 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
       updated[index] = {
         ...current,
         teacherDay: day,
+        isTeacherManual: true,
         teacherSchedule: formatSlotSchedule(newTime, day),
       };
       return updated;
@@ -273,6 +321,7 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
         updated[index] = {
           ...current,
           isCustomTeacherTime: true,
+          isTeacherManual: true,
           teacherTime: current.teacherTime || '',
           teacherSchedule: formatSlotSchedule(current.teacherTime, current.teacherDay),
         };
@@ -280,6 +329,7 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
         updated[index] = {
           ...current,
           isCustomTeacherTime: false,
+          isTeacherManual: true,
           teacherTime: timeValue,
           teacherSchedule: formatSlotSchedule(timeValue, current.teacherDay),
         };
@@ -295,10 +345,21 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
       updated[index] = {
         ...current,
         teacherTime: customVal,
+        isTeacherManual: true,
         teacherSchedule: formatSlotSchedule(customVal, current.teacherDay),
       };
       return updated;
     });
+  };
+
+  const resetTeacherSlotToAutoIst = (index: number) => {
+    setSchedules((prev) => {
+      const updated = [...prev];
+      const current = { ...updated[index], isTeacherManual: false };
+      updated[index] = applyAutoIstToSlot(current, studentTimeZone);
+      return updated;
+    });
+    toast.success('Teacher timing synced to IST');
   };
 
   const copyStudentScheduleToTeacher = (index: number) => {
@@ -310,6 +371,7 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
         teacherDay: current.studentDay || '',
         teacherTime: current.studentTime || '',
         isCustomTeacherTime: current.isCustomStudentTime,
+        isTeacherManual: true,
         teacherSchedule: formatSlotSchedule(current.studentTime, current.studentDay),
       };
       return updated;
@@ -687,6 +749,27 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
                       </FormItem>
                     )} />
 
+                    {/* Student Timezone Selector */}
+                    <div className="p-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-cyan-500" />
+                          Student Time Zone
+                        </label>
+                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          Auto-converts student time to Teacher IST (unless edited manually)
+                        </span>
+                      </div>
+                      <SearchableSelect
+                        options={timeZoneOptions}
+                        value={studentTimeZone}
+                        onChange={handleStudentTimeZoneChange}
+                        placeholder="Select student time zone..."
+                        searchPlaceholder="Search country or timezone..."
+                        emptyMessage="No timezone found."
+                      />
+                    </div>
+
                     {/* Schedules Section */}
                     <div className="space-y-3 pt-1">
                       <div className="flex items-center justify-between px-1">
@@ -711,13 +794,18 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
                             className="p-3 bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3 transition-all hover:border-slate-300 dark:hover:border-slate-700"
                           >
                             <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-md">
                                   Class #{idx + 1}
                                 </span>
                                 {schedule.studentSchedule && (
                                   <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200/60 dark:border-blue-900/60">
-                                    {schedule.studentSchedule}
+                                    Student: {schedule.studentSchedule} ({getTimezoneDisplay(studentTimeZone)})
+                                  </span>
+                                )}
+                                {schedule.teacherSchedule && (
+                                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-200/60 dark:border-emerald-900/60">
+                                    Teacher: {schedule.teacherSchedule} (IST)
                                   </span>
                                 )}
                               </div>
@@ -736,11 +824,14 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                               {/* Student Slot */}
                               <div className="space-y-2 p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800/70">
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-center justify-between gap-2">
                                   <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase flex items-center gap-1">
                                     <GraduationCap className="w-3.5 h-3.5 text-cyan-500" />
                                     Time for student - day
                                   </label>
+                                  <span className="text-[9px] font-bold text-cyan-600 dark:text-cyan-400 bg-cyan-50 dark:bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-200 dark:border-cyan-800">
+                                    {getTimezoneDisplay(studentTimeZone)}
+                                  </span>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                   <div className="space-y-1">
@@ -791,22 +882,41 @@ export default function CreateCourseForm({ studentId, onCourseCreated }: CreateC
 
                               {/* Teacher Slot */}
                               <div className="space-y-2 p-2.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800/70">
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-center justify-between gap-1.5 flex-wrap">
                                   <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase flex items-center gap-1">
                                     <User className="w-3.5 h-3.5 text-emerald-500" />
-                                    Time for teacher - day
+                                    Time for teacher - day (IST)
                                   </label>
-                                  {(schedule.studentDay || schedule.studentTime) && (
-                                    <button
-                                      type="button"
-                                      onClick={() => copyStudentScheduleToTeacher(idx)}
-                                      className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                                      title="Copy student timing to teacher"
-                                    >
-                                      <Copy className="w-2.5 h-2.5" />
-                                      <span>Same as student</span>
-                                    </button>
-                                  )}
+                                  <div className="flex items-center gap-1">
+                                    {schedule.isTeacherManual ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => resetTeacherSlotToAutoIst(idx)}
+                                        className="text-[9px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800 flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                                        title="Auto-calculate Teacher timing in IST from student timezone"
+                                      >
+                                        <RotateCcw className="w-2.5 h-2.5" />
+                                        <span>Auto IST</span>
+                                      </button>
+                                    ) : (
+                                      schedule.teacherTime && (
+                                        <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                                          Auto IST
+                                        </span>
+                                      )
+                                    )}
+                                    {(schedule.studentDay || schedule.studentTime) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => copyStudentScheduleToTeacher(idx)}
+                                        className="text-[9px] font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700 flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                                        title="Copy exact student day/time to teacher"
+                                      >
+                                        <Copy className="w-2.5 h-2.5" />
+                                        <span>Copy</span>
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                                 <div className="grid grid-cols-2 gap-2">
                                   <div className="space-y-1">

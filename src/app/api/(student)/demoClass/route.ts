@@ -6,6 +6,11 @@ import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import nodemailer from 'nodemailer';
 import { zonedDateTimeToUtc } from '@/lib/timezone';
+import {
+  sendDemoAssignedToTeacherEmail,
+  sendDemoUpdatedToStudentEmail,
+  sendDemoUpdatedToTeacherEmail,
+} from '@/lib/demoNotifications';
 
 export async function GET(request: Request) {
   try {
@@ -164,10 +169,12 @@ export async function POST(request: Request) {
       demoClassPayload.timeZone = body.timeZone;
     }
 
+    let assignedTeacher: { _id: any; fullName?: string; email?: string } | null = null;
     if (isAdmin && body.teacherId) {
       const teacher = await User.findById(body.teacherId);
       if (teacher && teacher.role === 'teacher') {
         demoClassPayload.teacherId = teacher._id;
+        assignedTeacher = teacher;
       }
     }
 
@@ -176,6 +183,30 @@ export async function POST(request: Request) {
     }
 
     const newDemoClass = await DemoClass.create(demoClassPayload);
+
+    if (assignedTeacher?.email) {
+      try {
+        await sendDemoAssignedToTeacherEmail({
+          demo: {
+            _id: newDemoClass._id.toString(),
+            subject: newDemoClass.subject,
+            grade: newDemoClass.grade,
+            topic: newDemoClass.topic,
+            bookingDateAndTime: newDemoClass.bookingDateAndTime,
+            timeZone: newDemoClass.timeZone,
+            status: newDemoClass.status,
+            joinLink: newDemoClass.joinLink,
+          },
+          teacher: {
+            fullName: assignedTeacher.fullName,
+            email: assignedTeacher.email,
+          },
+          studentName: targetStudentName || 'Student',
+        });
+      } catch (teacherMailErr) {
+        console.error('Teacher demo assignment email error:', teacherMailErr);
+      }
+    }
 
     const calendarStartDate = new Date(bookingDateAndTime);
     if (isNaN(calendarStartDate.getTime())) {
@@ -389,6 +420,20 @@ export async function PUT(request: Request) {
       );
     }
 
+    const existingDemo = await DemoClass.findById(id).lean<{
+      _id: any;
+      teacherId?: any;
+      status: string;
+      joinLink?: string;
+      bookingDateAndTime: Date;
+      timeZone?: string;
+      studentName?: string;
+    } | null>();
+
+    if (!existingDemo) {
+      return NextResponse.json({ success: false, message: 'Demo Class not found.' }, { status: 404 });
+    }
+
     const updateData: any = {};
     if (status) updateData.status = status;
     if (teacherId !== undefined) {
@@ -406,15 +451,16 @@ export async function PUT(request: Request) {
       }
     }
     if (joinLink !== undefined) updateData.joinLink = joinLink;
+    let parsedBookingDate: Date | null = null;
     if (bookingDateAndTime) {
-      const parsedDate = zonedDateTimeToUtc(String(bookingDateAndTime), timeZone);
-      if (!parsedDate || isNaN(parsedDate.getTime())) {
+      parsedBookingDate = zonedDateTimeToUtc(String(bookingDateAndTime), timeZone);
+      if (!parsedBookingDate || isNaN(parsedBookingDate.getTime())) {
         return NextResponse.json(
           { success: false, message: 'Invalid demo date or time.' },
           { status: 400 }
         );
       }
-      updateData.bookingDateAndTime = parsedDate;
+      updateData.bookingDateAndTime = parsedBookingDate;
     }
     if (timeZone) updateData.timeZone = timeZone;
 
@@ -428,6 +474,100 @@ export async function PUT(request: Request) {
 
     if (!updatedDemoClass) {
       return NextResponse.json({ success: false, message: 'Demo Class not found.' }, { status: 404 });
+    }
+
+    // Detect teacher assignment & schedule/class changes for notifications
+    const previousTeacherId = existingDemo.teacherId ? existingDemo.teacherId.toString() : null;
+    const populatedTeacher = updatedDemoClass.teacherId as { _id?: any; fullName?: string; email?: string } | null;
+    const populatedStudent = updatedDemoClass.studentId as { _id?: any; fullName?: string; email?: string } | null;
+    const nextTeacherId = populatedTeacher?._id ? populatedTeacher._id.toString() : null;
+
+    const isNewTeacherAssigned = Boolean(nextTeacherId && nextTeacherId !== previousTeacherId);
+
+    const dateTimeChanged = Boolean(
+      parsedBookingDate &&
+        parsedBookingDate.getTime() !== new Date(existingDemo.bookingDateAndTime).getTime()
+    );
+    const timeZoneChanged = Boolean(timeZone && timeZone !== existingDemo.timeZone);
+    const joinLinkChanged =
+      joinLink !== undefined && (joinLink || '') !== (existingDemo.joinLink || '');
+    const statusChanged = Boolean(status && status !== existingDemo.status);
+
+    const changesSummary: string[] = [];
+    if (dateTimeChanged) changesSummary.push('Date & Time');
+    if (timeZoneChanged) changesSummary.push('Time Zone');
+    if (joinLinkChanged) changesSummary.push('Class Join Link');
+    if (statusChanged && status !== 'completed') changesSummary.push(`Status (${status})`);
+
+    const hasClassOrScheduleUpdate =
+      dateTimeChanged || timeZoneChanged || joinLinkChanged || (statusChanged && status !== 'completed');
+
+    const studentDisplayName =
+      updatedDemoClass.studentName || populatedStudent?.fullName || 'Student';
+
+    const notificationTasks: Promise<unknown>[] = [];
+
+    const demoSnapshot = {
+      _id: updatedDemoClass._id.toString(),
+      subject: updatedDemoClass.subject,
+      grade: updatedDemoClass.grade,
+      topic: updatedDemoClass.topic,
+      bookingDateAndTime: updatedDemoClass.bookingDateAndTime,
+      timeZone: updatedDemoClass.timeZone,
+      status: updatedDemoClass.status,
+      joinLink: updatedDemoClass.joinLink,
+    };
+
+    if (isNewTeacherAssigned && populatedTeacher?.email) {
+      notificationTasks.push(
+        sendDemoAssignedToTeacherEmail({
+          demo: demoSnapshot,
+          teacher: {
+            fullName: populatedTeacher.fullName,
+            email: populatedTeacher.email,
+          },
+          studentName: studentDisplayName,
+        })
+      );
+    } else if (!isNewTeacherAssigned && hasClassOrScheduleUpdate && populatedTeacher?.email) {
+      notificationTasks.push(
+        sendDemoUpdatedToTeacherEmail({
+          demo: demoSnapshot,
+          teacher: {
+            fullName: populatedTeacher.fullName,
+            email: populatedTeacher.email,
+          },
+          studentName: studentDisplayName,
+          changesSummary,
+        })
+      );
+    }
+
+    if (hasClassOrScheduleUpdate && populatedStudent?.email) {
+      notificationTasks.push(
+        sendDemoUpdatedToStudentEmail({
+          demo: demoSnapshot,
+          student: {
+            fullName: populatedStudent.fullName,
+            email: populatedStudent.email,
+          },
+          teacherName: populatedTeacher?.fullName,
+          changesSummary,
+        })
+      );
+    }
+
+    if (notificationTasks.length > 0) {
+      try {
+        const results = await Promise.allSettled(notificationTasks);
+        for (const r of results) {
+          if (r.status === 'rejected') {
+            console.error('Demo update notification error:', r.reason);
+          }
+        }
+      } catch (notifyErr) {
+        console.error('Demo notification batch error:', notifyErr);
+      }
     }
 
     return NextResponse.json({ success: true, data: updatedDemoClass }, { status: 200 });
